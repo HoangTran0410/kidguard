@@ -444,7 +444,10 @@ function bankCols(r) {
       Array.isArray(r.vpnPause) ? [{ k: "vpnPause", h: "VPN" }] : []);
 }
 // "list updated <ago>" / why the daily fetch of the bank-app list failed (state.bankList {at, err}, newer phones)
-const bankListHtml = () => { const b = st && st.bankList; if (!b) return ""; return b.err ? `<span class="err">${ic("triangle-alert")} ${t("bank.listErr", esc(b.err))}</span>${b.at > 0 ? " · " + t("bank.listAt", ago(b.at)) : ""}` : b.at > 0 ? `${ic("check")} ${t("bank.listAt", ago(b.at))}` : `${ic("hourglass")} ${t("bank.listNone")}`; };
+// A failed daily fetch is only worth a red line once the list is 2 days old: the phone retries (Linh 2026-11-25: one
+// UnknownHostException right after the 24 h mark looked like a fault). No-network errors in plain words.
+const bankListHtml = () => { const b = st && st.bankList; if (!b) return ""; const err = b.err && !(b.at > 0 && Date.now() - b.at < 2 * 864e5)
+  ? (/UnknownHost|Connect|Timeout|NoRouteToHost|SSL|Socket/.test(b.err) ? t("bank.listNet") : b.err) : ""; return err ? `<span class="err">${ic("triangle-alert")} ${t("bank.listErr", esc(err))}</span>${b.at > 0 ? " · " + t("bank.listAt", ago(b.at)) : ""}` : b.at > 0 ? `${ic("check")} ${t("bank.listAt", ago(b.at))}` : `${ic("hourglass")} ${t("bank.listNone")}`; };
 // "N apps" / "N reporting an error" (state.refused: an app said it won't run, not on the list yet)
 function bankChip(r) {
   const rf = (Array.isArray(st.refused) ? st.refused : []).length, n = new Set(bankCols(r).flatMap(c => r[c.k])).size;
