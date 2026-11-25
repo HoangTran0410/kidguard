@@ -228,6 +228,7 @@ data class Rules(
     val lostPhone: String = "",              // number to call, LOST_PHONE_MAX
     val lostLock: Boolean = true,            // 0.9.21 lost mode locks the phone (+ message card) on enter and every unlock
     val lostRing: Boolean = true,            // 0.9.21 lost mode rings 5 min every 15 min (locating is always on)
+    val urgentOpen: Boolean = true,          // 0.9.82 the child may open an app urgently, protection paused while it is open (Urgent, 2/day, parent told)
     val msgs: List<String> = emptyList(),    // 0.9.21 the parent's own quick messages (page + watch), MSGS_MAX x MSG_MAX
     val mode: Mode? = null,                  // 0.9.22 timed mode: overrides for a while, then gone by itself (see Mode)
     val watch: WatchRule = WatchRule(),      // 0.9.29 what the parent may read (Monitoring registry: the child is told of each)
@@ -274,7 +275,7 @@ data class Rules(
         .put("lockInfo", JSONObject().put("msg", lockMsg).put("contact", lockContact)).put("blockNote", blockNote)
         .put("launcher", launcher.toJson()).put("monitor", monitor).put("kidClean", kidClean)
         .put("passUntil", passUntil).put("bedByDay", JSONArray(bedByDay)).put("oneMore", oneMore)
-        .put("lostOn", lostOn).put("lostMsg", lostMsg).put("lostPhone", lostPhone).put("lostLock", lostLock).put("lostRing", lostRing)
+        .put("lostOn", lostOn).put("lostMsg", lostMsg).put("lostPhone", lostPhone).put("lostLock", lostLock).put("lostRing", lostRing).put("urgentOpen", urgentOpen)
         .put("msgs", JSONArray(msgs)).put("watch", watch.toJson())
         .also { if (mode != null) it.put("mode", mode.toJson()) }
         .also { if (persist) it.put("pinHash", pinHash).put("pinSalt", pinSalt) }
@@ -380,6 +381,7 @@ data class Rules(
                 msgs = o.optJSONArray("msgs").strings().map { Notes.clean(it, MSG_MAX) }.filter { it.isNotBlank() }.distinct().take(MSGS_MAX),
                 lostLock = o.optBoolean("lostLock", true),
                 lostRing = o.optBoolean("lostRing", true),
+                urgentOpen = o.optBoolean("urgentOpen", true),
                 blockNew = o.optBoolean("blockNew", false),
                 approved = o.optJSONArray("approved").strings(),
                 lockLocation = o.optBoolean("lockLocation", true),

@@ -172,18 +172,25 @@ object RefuseHint {
         val what = hit.joinToString(", ") { svc.getString(when (it) { "acc" -> R.string.rf_acc; "dev" -> R.string.rf_dev; else -> R.string.rf_vpn }) }
         runCatching { s.log(R.string.log_refused, label, what, seen) }
         runCatching { s.event("refused", R.string.ev_refused, label, what) }   // pushed to the parent app (relay pushNew: every event)
-        notify(svc, label, what)
+        notify(svc, pkg, label, what)
         Guard.running?.kick()
     }
 
     /** A notification, not a toast: the text is long and the bank app may close itself right away. */
-    private fun notify(ctx: android.content.Context, label: String, what: String) = runCatching {
+    private fun notify(ctx: android.content.Context, pkg: String, label: String, what: String) = runCatching {
         val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
         nm.createNotificationChannel(android.app.NotificationChannel(CH, ctx.getString(R.string.ch_refuse), android.app.NotificationManager.IMPORTANCE_HIGH))
         val body = ctx.getString(R.string.rf_body, label, what)
         nm.notify(NID, android.app.Notification.Builder(ctx, CH).setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(ctx.getString(R.string.rf_title, label, what)).setContentText(body)
-            .setStyle(android.app.Notification.BigTextStyle().bigText(body)).setAutoCancel(true).build())
+            .setStyle(android.app.Notification.BigTextStyle().bigText(body)).setAutoCancel(true)
+            .apply {   // "Mở gấp" (Urgent): open it now with protection paused, the parent is told
+                if (Urgent.on(ctx) && Store.of(ctx).everPaired && AccPause.able(ctx)) {
+                    val pi = android.app.PendingIntent.getActivity(ctx, pkg.hashCode(), Intent(ctx, MainActivity::class.java).putExtra(EXTRA_URGENT, pkg)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+                    addAction(android.app.Notification.Action.Builder(null, ctx.getString(R.string.urg_menu), pi).build())
+                }
+            }.build())
     }
     private const val CH = "refuse"
     private const val NID = 7307

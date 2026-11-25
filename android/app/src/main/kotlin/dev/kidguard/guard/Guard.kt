@@ -597,7 +597,8 @@ class Guard : Service() {
             .apply { if (!Flavor.HOME) runCatching { TimetableLogic.forParent(HomeFile.load(this@Guard)?.timetable) }.getOrNull()?.let { put("timetable", it) } }
             .put("calls", Calls.recent(this)).put("callsCap", Calls.cap(this))
             .put("requests", store.requests())
-            .put("refused", RefuseLogic.live(store.refusedRaw(), r, now))
+            .apply { if (!Flavor.HOME) runCatching { Urgent.state(this@Guard, now) }.getOrNull()?.let { put("urgent", it) } }
+            .put("refused", RefuseLogic.live(store.refusedRaw(), store.baseRules, now))   // base: an urgent open (Urgent) lays its app over the lists for a while
             .put("digest", JSONObject().put("days", store.dgDays(now)).put("bedKept", bedKept(r, apps.keys, prot, now)))
             .put("lastAnswer", store.lastAnswer() ?: JSONObject.NULL)
             .put("now", lastNow.toJson())

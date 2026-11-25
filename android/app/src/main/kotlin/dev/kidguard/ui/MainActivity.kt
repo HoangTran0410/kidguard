@@ -158,6 +158,9 @@ class MainActivity : Activity() {
         hero.addView(heroUnlock); hero.addView(kidNotes)
         moreRow = u.listRow(getString(R.string.main_more), R.drawable.li_timer) { sheet.dismiss(); askMore() }
         kidG.addView(moreRow)
+        // "Mở gấp app" (Urgent): an app that won't open while protection is on, without waiting for the parent
+        urgentRow = u.listRow(getString(R.string.urg_menu), R.drawable.li_zap) { sheet.dismiss(); askUrgent(null) }.apply { visibility = View.GONE }   // refresh shows it once paired
+        kidG.addView(urgentRow)
         unlockBtn = u.listRow(getString(R.string.main_unlock), R.drawable.li_key) { sheet.dismiss(); askUnlock() }
         parentG.addView(unlockBtn)
         pairBtn = u.listRow(getString(R.string.main_pair_more), R.drawable.li_link) { sheet.dismiss(); askPin() }
@@ -301,6 +304,42 @@ class MainActivity : Activity() {
     }
 
     /** "Gửi lỗi cho nhà phát triển" without the PIN: a short note + the scrubbed report (Support.kt), then the code. */
+    private lateinit var urgentRow: View
+    /** "Mở gấp app": pick an app ([pkg] = from the "won't open" notification), confirm, open it with protection paused. */
+    private fun askUrgent(pkg: String?) {
+        if (!Urgent.on(this)) { Toasts.show(this, getString(R.string.urg_off), true); return }
+        val app = applicationContext
+        Thread {
+            val apps = runCatching { Urgent.apps(app) }.getOrDefault(emptyList())
+            ui.post {
+                if (isFinishing || isDestroyed) return@post
+                val hit = pkg?.let { p -> apps.firstOrNull { it.pkg == p } }
+                if (hit != null) { confirmUrgent(hit); return@post }
+                val sh = Sheet(this, ui2, getString(R.string.urg_menu))
+                sh.body.addView(ui2.label(getString(R.string.urg_pick, Urgent.left(this), UrgentLogic.WINDOW_MS / 60_000), 14f).apply { setPadding(dp(12), 0, dp(12), dp(8)) })
+                val box = ui2.cardBox(4)
+                apps.forEach { a ->
+                    box.addView(ui2.listRow(if (a.refused) getString(R.string.urg_refused, a.label) else a.label, R.drawable.li_zap) { sh.dismiss(); confirmUrgent(a) }.apply {
+                        runCatching { packageManager.getApplicationIcon(a.pkg).apply { setBounds(0, 0, dp(28), dp(28)) } }.getOrNull()?.let { d ->
+                            val c = compoundDrawablesRelative; setCompoundDrawablesRelative(d, c[1], c[2], c[3]) }
+                    })
+                }
+                sh.body.addView(box); sh.show()
+            }
+        }.start()
+    }
+
+    private fun confirmUrgent(a: Urgent.App) {
+        val left = Urgent.left(this)
+        if (left <= 0) { Modal(this, ui2).show(R.drawable.li_zap, Modal.Tone.WARN, getString(R.string.urg_menu), getString(R.string.urg_used, UrgentLogic.PER_DAY)); return }
+        Modal(this, ui2).show(R.drawable.li_zap, Modal.Tone.WARN, getString(R.string.urg_confirm_title, a.label),
+            getString(R.string.urg_confirm, UrgentLogic.WINDOW_MS / 60_000, left - 1), ok = getString(R.string.urg_open), cancel = getString(R.string.cancel)) {
+            val why = Urgent.open(this, a.pkg, a.label)
+            if (why != null) Toasts.show(this, getString(when (why) { "off" -> R.string.urg_off; "used" -> R.string.urg_used_short; else -> R.string.urg_cant }), true)
+            true
+        }
+    }
+
     private fun askSupport() {
         val m = Modal(this, ui2)
         val input = m.field(getString(R.string.sup_hint), 300)
@@ -717,6 +756,7 @@ class MainActivity : Activity() {
             moreBtn.visibility = if (HomeLogic.canAsk(s.everPaired, left, block)) View.VISIBLE else View.GONE
             heroUnlock.visibility = if (block != null && s.totpSecret.isNotBlank()) View.VISIBLE else View.GONE
             moreRow.visibility = if (s.everPaired && moreBtn.visibility != View.VISIBLE) View.VISIBLE else View.GONE
+            urgentRow.visibility = if (s.everPaired && Urgent.on(this) && AccPause.able(this)) View.VISIBLE else View.GONE
             heroInfo.contentDescription = listOfNotNull(heroLabel.text.takeIf { block == null }, heroBig.text, sub,
                 heroUsed.text.takeIf { heroMeta.visibility == View.VISIBLE }, heroLimit.text.takeIf { heroMeta.visibility == View.VISIBLE }).joinToString(". ")
         }
@@ -748,6 +788,7 @@ class MainActivity : Activity() {
         FeaturesSheet.refresh()   // "Bảo vệ và quyền" stays open while a fix screen is used: show the new state
         (android.os.SystemClock.elapsedRealtime() - t0).let { if (it > 16) android.util.Log.i("KG.perf", "main refresh ${it}ms") }
         // the time-left tile / widget: "ask for more time" (only once a parent is paired, like the button)
+        intent?.getStringExtra(EXTRA_URGENT)?.let { p -> intent.removeExtra(EXTRA_URGENT); ui.post { askUrgent(p) } }   // "won't open" notification
         if (intent?.getBooleanExtra(EXTRA_ADMIN, false) == true) { intent.removeExtra(EXTRA_ADMIN); ui.post { askAdmin() } }   // lost card: "Parent: turn off"
         // FixPerms (parent's Fix): the system "Allow?" dialog = one tap, instead of App info -> Permissions -> Microphone -> Allow
         intent?.getStringExtra(EXTRA_ASK_PERM)?.let { id -> intent.removeExtra(EXTRA_ASK_PERM); if (id == "admin") ui.post { Intents.startFirst(this, *Intents.forCap(this, id).toTypedArray()) }; FixPerms.runtime(id)?.let { p -> ui.post { requestPermissions(p, REQ_ASK_PERM) } } }
@@ -1221,6 +1262,7 @@ class MessageActivity : Activity() {
 }
 
 const val EXTRA_ADMIN = "kg.admin"
+const val EXTRA_URGENT = "kg.urgent"
 const val EXTRA_ASK_PERM = "kg.askPerm"
 const val REQ_ASK_PERM = 46
 private const val CAM_REQ_ADMIN = 41   // camera ask after a right admin PIN (basic mode, wrong-PIN photo)

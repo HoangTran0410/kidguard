@@ -27,12 +27,29 @@ class Store private constructor(private val app: Context) {
      */
     val rules: Rules
         @Synchronized get() {
+            val e = modeRules()
+            // "Mở gấp" (Urgent): while the child's urgent app is allowed, it is on every pause list (all pause paths read these)
+            val u = UrgentLogic.active(p.getString("urgentPkg", null), p.getLong("urgentUntil", 0L), System.currentTimeMillis())?.takeIf { e.urgentOpen } ?: return e
+            if (e === urgBase && u == urgPkg) urgObj?.let { return it }
+            return UrgentLogic.overlay(e, u).also { urgBase = e; urgPkg = u; urgObj = it }
+        }
+    private var urgBase: Rules? = null; private var urgPkg: String? = null; private var urgObj: Rules? = null
+    private fun modeRules(): Rules {
             val b = baseRules; val m = b.mode ?: return b
             val now = System.currentTimeMillis()
             if (b === effBase && now < effUntil) effObj?.let { return it }
             return b.effective(now).also { effBase = b; effObj = it; effUntil = m.until }
         }
     private var effBase: Rules? = null; private var effObj: Rules? = null; private var effUntil = 0L
+
+    /** "Mở gấp": the app allowed now (pkg) until [urgentUntil]; uses today as "yyyy-MM-dd:n" ([UrgentLogic.left]). */
+    @get:Synchronized val urgentPkg: String? get() = p.getString("urgentPkg", null)
+    @get:Synchronized val urgentUntil: Long get() = p.getLong("urgentUntil", 0L)
+    @get:Synchronized val urgentUses: String get() = p.getString("urgentUses", "") ?: ""
+    @Synchronized fun setUrgent(pkg: String?, until: Long, uses: String? = null) {
+        p.edit().apply { if (pkg == null) remove("urgentPkg") else putString("urgentPkg", pkg) }.putLong("urgentUntil", until)
+            .apply { if (uses != null) putString("urgentUses", uses) }.apply()
+    }
 
     /** The stored rules as the parent sees and edits them (incl. `mode`). */
     @get:Synchronized @set:Synchronized var baseRules: Rules

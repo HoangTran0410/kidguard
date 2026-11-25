@@ -328,6 +328,18 @@
     <string name="rf_body">No need to uninstall anything. Your parent was told. Fix: on the parent page, Rules → Apps that won\'t open, tick %1$s. Next time KidGuard turns %2$s off while it is open.</string>
     <string name="ev_refused">%1$s won\'t open while %2$s is on. Fix: Rules → Apps that won\'t open, tick %1$s</string>
     <string name="log_refused">%1$s won\'t open while %2$s is on (fix: Rules → Apps that won\'t open, tick it). Text seen: "%3$s"</string>
+    <string name="urg_menu">Open an app urgently</string>
+    <string name="urg_off">Your parent turned off urgent open</string>
+    <string name="urg_pick">For an app that won\'t open while KidGuard is on. %1$d left today, up to %2$d minutes each. Your parent is told.</string>
+    <string name="urg_refused">%1$s · won\'t open</string>
+    <string name="urg_confirm_title">Open %1$s now?</string>
+    <string name="urg_confirm">Protection pauses while this app is open, for up to %1$d minutes. Your parent is told right away. Left today after this: %2$d.</string>
+    <string name="urg_open">Open</string>
+    <string name="urg_used">All %1$d urgent opens are used today. Ask your parent.</string>
+    <string name="urg_used_short">No urgent opens left today</string>
+    <string name="urg_cant">This app can\'t be opened urgently</string>
+    <string name="log_urgent">Opened urgently: %1$s</string>
+    <string name="ev_urgent">%1$s was opened urgently: protection is paused while it is open (up to %2$d min). To always allow it: Rules → Apps that won\'t open.</string>
     <string name="notif_listen_title">Your parent is listening to the sound around the phone</string>
     <string name="notif_listen_text">The mic is on so your parent can listen. It turns off by itself within 10 minutes.</string>
 

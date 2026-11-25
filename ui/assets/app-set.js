@@ -158,6 +158,30 @@ document.addEventListener("click", e => {
     const pkg = rfx.dataset.rfx, k = cur; rfx.disabled = true;
     cmd({ type: "refusedDrop", pkg }).then(r => { if (k !== cur) return; if (r) { st.refused = st.refused.filter(x => x.pkg !== pkg); lastSig = ""; render(); } else rfx.disabled = false; });
   }
+  // urgent-open band (live.js): seen / keep the app on the pause lists / stop allowing urgent opens
+  const ux = e.target.closest("[data-urgx]");
+  if (ux) { updateLive.urgSeen.add(ux.dataset.urgx); try { localStorage.setItem("kg.urgSeen", JSON.stringify([...updateLive.urgSeen].slice(-30))); } catch {} lastSig = ""; render(); }
+  const ua = e.target.closest("[data-urga]"), uo = e.target.closest("#urgOff");
+  if ((ua || uo) && cur && st) (async () => {
+    const b = ua || uo, k = cur, pkg = ua && ua.dataset.urga; b.disabled = true;
+    try {
+      const r = edit || await kidRules(k);
+      if (uo) r.urgentOpen = false;
+      else {
+        if (!Array.isArray(r.accPause)) throw new Error(t("noData"));
+        const f = (Array.isArray(st.refused) ? st.refused : []).find(x => x.pkg === pkg);
+        // what the app said it refused; unknown = everything but the VPN (pausing Tailscale cuts the parent off)
+        const want = f && f.kinds && f.kinds.length ? f.kinds.concat(f.kinds.includes("dev") ? ["tcp"] : []) : ["acc", "dev", "tcp"];
+        const col = { acc: "accPause", dev: "devPause", tcp: "tcpPause", vpn: "vpnPause" };
+        for (const x of want) { const c = Array.isArray(r[col[x]]) ? col[x] : "accPause"; if (!r[c].includes(pkg) && r[c].length < 100) r[c] = r[c].concat(pkg); }
+      }
+      await putRules(k, r);
+      if (k !== cur) return;
+      if (st.rules) Object.assign(st.rules, { accPause: r.accPause, urgentOpen: r.urgentOpen });
+      toast("ok|" + t(uo ? "urg.stopped" : "rf.added", (st.urgent && st.urgent.label) || pkg)); lastSig = ""; render();
+      if (ua) bankShow(pkg);
+    } catch (er) { b.disabled = false; toast("err|" + t("errX", er.message)); }
+  })();
   const rf = e.target.closest("[data-rf]");
   if (rf && cur && st && Array.isArray(st.refused)) (async () => {
     const f = st.refused.find(x => x.pkg === rf.dataset.rf), k = cur; if (!f) return;

@@ -175,6 +175,13 @@ function updateLive() {
     B.push(["warn", "landmark", t("rf.live", esc(f.label || f.pkg), what, hhmm(f.at))
       + ` <button type="button" class="pill" data-rf="${esc(f.pkg)}">${ic("plus")} ${t("rf.add")}</button> <button type="button" class="pill" data-rfx="${esc(f.pkg)}">${ic("x")} ${t("rf.skip")}</button>`]);
   });
+  // the kid opened an app urgently (phone Urgent, state.urgent, 0.9.82): keep it on the list, stop allowing it, or just seen
+  { const u = st.urgent, R = st.rules || {}, k = u && u.pkg + "|" + u.at;
+    if (u && u.pkg && !updateLive.urgSeen.has(k) && !(Array.isArray(R.accPause) && R.accPause.includes(u.pkg))) B.push(["warn", "zap",
+      t(u.on ? "urg.liveOn" : "urg.live", esc(u.label || u.pkg), hhmm(u.at), hhmm(u.until))
+      + ` <button type="button" class="pill" data-urga="${esc(u.pkg)}">${ic("plus")} ${t("urg.add")}</button>`
+      + (R.urgentOpen !== false ? ` <button type="button" class="pill" id="urgOff">${ic("ban")} ${t("urg.stop")}</button>` : "")
+      + ` <button type="button" class="pill" data-urgx="${esc(k)}">${ic("check")} ${t("urg.seen")}</button>`]); }
   // bank-app pauses (audit 2026-11-13): what is off, for which app, when it comes back, and "turn back on now"
   const bkApps = [...new Set([...(st.accPaused || []), ...(st.vpnPaused || []), ...(st.devPaused || [])])];
   if (bkApps.length) {
@@ -232,6 +239,7 @@ function paintStrip() {
 }
 
 // ---- v0.9.7 check-in (child tapped "Con tới nơi rồi" / "Đón con với"): banner until "Đã xem" (per browser), 3 h max ----
+updateLive.urgSeen = (() => { try { return new Set(JSON.parse(localStorage.getItem("kg.urgSeen") || "[]")); } catch { return new Set(); } })();   // "Đã xem" on the urgent band
 let ciSeen = (() => { try { return new Set(JSON.parse(localStorage.getItem("kg.ciSeen") || "[]")); } catch { return new Set(); } })();
 function ciLast() {
   const e = ((st && st.events) || []).filter(x => x.kind === "checkin" && Date.now() - x.t < 3 * 3600e3 && !ciSeen.has(x.id));

@@ -318,6 +318,18 @@
     <string name="rf_body">Không cần gỡ gì cả. Đã báo bố mẹ. Cách sửa: trên trang quản lý, vào Luật → App không mở được, tick %1$s. Lần sau KidGuard tự tắt %2$s khi mở app này.</string>
     <string name="ev_refused">%1$s không mở được vì đang bật %2$s. Cách sửa: Luật → App không mở được, tick %1$s</string>
     <string name="log_refused">%1$s không mở được vì đang bật %2$s (sửa: Luật → App không mở được, tick app này). Chữ đã thấy: "%3$s"</string>
+    <string name="urg_menu">Mở gấp app</string>
+    <string name="urg_off">Bố mẹ đã tắt Mở gấp app</string>
+    <string name="urg_pick">Cho app không mở được khi KidGuard đang bật. Hôm nay còn %1$d lần, mỗi lần tối đa %2$d phút. Bố mẹ sẽ được báo.</string>
+    <string name="urg_refused">%1$s · không mở được</string>
+    <string name="urg_confirm_title">Mở %1$s ngay?</string>
+    <string name="urg_confirm">Bảo vệ tạm tắt khi app này đang mở, tối đa %1$d phút. Bố mẹ được báo ngay. Sau lần này hôm nay còn %2$d lần.</string>
+    <string name="urg_open">Mở</string>
+    <string name="urg_used">Hôm nay đã dùng hết %1$d lần mở gấp. Hãy hỏi bố mẹ.</string>
+    <string name="urg_used_short">Hôm nay hết lượt mở gấp</string>
+    <string name="urg_cant">Không mở gấp được app này</string>
+    <string name="log_urgent">Con mở gấp: %1$s</string>
+    <string name="ev_urgent">Con mở gấp %1$s: bảo vệ tạm tắt khi app đang mở (tối đa %2$d phút). Muốn luôn cho mở: Luật → App không mở được.</string>
     <string name="notif_listen_title">Bố mẹ đang nghe âm thanh xung quanh máy</string>
     <string name="notif_listen_text">Micro đang bật để bố mẹ nghe. Tự tắt sau tối đa 10 phút.</string>
 

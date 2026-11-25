@@ -413,6 +413,7 @@ function rulesWire(b, r) {
   b.querySelectorAll("[data-bns]").forEach(x => x.onchange = () => { const i = +x.dataset.bns, y = b.querySelector(`[data-bne="${i}"]`); bedSet(i, x.value, y && y.value); });
   b.querySelectorAll("[data-bne]").forEach(x => x.onchange = () => { const i = +x.dataset.bne, y = b.querySelector(`[data-bns="${i}"]`); bedSet(i, y && y.value, x.value); });
   $("#f-om").onchange = e => { r.oneMore = e.target.checked; changed(); };
+  if ($("#f-urg")) $("#f-urg").onchange = e => { r.urgentOpen = e.target.checked; changed(); };
   $("#f-lost").onchange = e => { r.lostOn = e.target.checked; changed(); render(); };
   $("#f-lostL").onchange = e => { r.lostLock = e.target.checked; changed(); };
   $("#f-lostR").onchange = e => { r.lostRing = e.target.checked; changed(); };
@@ -463,6 +464,7 @@ function bankBox(r) {
     <div class="row" style="margin-top:8px;flex-wrap:nowrap"><input id="bk-pkg" class="sp" placeholder="${esc(t("bank.pkg"))}" aria-label="${esc(t("bank.pkg"))}" autocapitalize="off" spellcheck="false" style="min-width:0">
     <button class="btn" id="bk-add" type="button">${t("bank.add")}</button></div><p class="mute" id="bk-err" hidden>${t("bank.bad")}</p>
     <div class="row" style="margin-top:8px"><button class="sp" id="bk-exp" type="button">${ic("clipboard-copy")} ${t("bank.exp")}</button><button class="sp" id="bk-imp" type="button">${ic("clipboard-paste")} ${t("bank.imp")}</button></div>
+    ${typeof r.urgentOpen === "boolean" ? `<label class="row" style="margin-top:12px"><input type="checkbox" id="f-urg" ${r.urgentOpen ? "checked" : ""}><span class="sp">${ic("zap")} ${t("urg.on")}<br><span class="mute">${t("urg.hint")}</span></span></label>` : ""}
     <details style="margin-top:10px"><summary>${t("bank.how")}</summary><ul class="bkhow">${how.map(x => `<li>${x}</li>`).join("")}</ul></details>
     ${st.bankList ? `<p class="mute keep">${pendHtml("bklist", bankListHtml)}</p>` : ""}`;
 }
