@@ -48,7 +48,7 @@ const json = (o, status = 200) => new Response(JSON.stringify(o), {
   status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" },
 });
 const ONCE = ["rb", "rl", "ua", "up", "cl", "ud", "ts", "fd", "gs", "go", "ps", "pr", "pc", "ab", "ap", "sx", "so", "cc", "cf", "cd", "sd"];   // destructive: handed out until acked, but only within ONCE_WINDOW of the first hand-out
-const STATE_FLUSH = 10 * 60e3, SEEN_EVERY = 10 * 60e3, PAR_SEEN_EVERY = 3600e3;   // storage rows: see stateCore / sync
+const STATE_FLUSH = 10 * 60e3, SEEN_EVERY = 10 * 60e3, SEEN_WS = 15 * 60e3, PAR_SEEN_EVERY = 3600e3;   // storage rows: see stateCore / sync
 const ONCE_WINDOW = 3600e3;   // 1 h (owner 2026-11-15: a phone that is off for 10 min must not lose a release / reboot)
 // push wake (kid app's FCM token, sync body `fcm`): quiet this long => high-priority data push {kind:"wake"}. The phone's
 // watchdog syncs every ~10 min even asleep, so 20 min quiet = asleep beyond that, killed, or offline. Then every 20 min
@@ -1208,7 +1208,10 @@ export class Kid {
   async alarm() {
     const now = Date.now(), seen = this.phoneWs().length ? now : Math.max((await this.s.get("seen")) || 0, this.seen || 0);
     if (now - seen > GC_MS) { this.stateMem = null; await this.s.deleteAll(); return; }
-    const sf = this.flushState({}); if (Object.keys(sf).length) await this.s.put(sf);
+    const sf = this.flushState({});
+    // a live socket's last ping / frame (not billed, no sync) also goes to storage now and then (see SEEN_WS)
+    if (this.phoneWs().length) { const sn = this.seenNow(); if (sn - ((await this.s.get("seen")) || 0) >= SEEN_WS) { sf.seen = sn; this.seen = Math.max(this.seen, sn); this.seenWritten = Date.now(); } }
+    if (Object.keys(sf).length) await this.s.put(sf);
     const files = await this.fileGc(now);   // expired shared files go now; the ones left bring the next alarm forward
     // bound by a junk first sync and never heard again: no rules, no queue, no second sync within UNUSED_MS => gone
     const [born, rules, cmds, seenAt] = await Promise.all(["born", "rules", "cmds", "seen"].map(k => this.s.get(k)));
@@ -1273,8 +1276,10 @@ export class Kid {
     if (changed) puts.cmds = cmds.map(c => c.sent === now && hasSecret(c) ? noSecret(c) : c);
     if (dropped.length) puts.expired = expiredOf(await this.s.get("expired"), dropped, now);
     this.seen = now;
-    // over the WebSocket "seen" = connected (seenNow); written once on close instead of every minute
-    if (!ws && now - this.seenWritten >= SEEN_EVERY) { puts.seen = now; this.seenWritten = now; }
+    // over the WebSocket "seen" = connected (seenNow), written on close, but also every SEEN_WS: a socket can go without a
+    // close event (INCIDENT 2026-11-27: 4 kids "offline 18 h" on the list while the parent app said "since 13:01", the stored
+    // seen was the socket's open time)
+    if (now - this.seenWritten >= (ws ? SEEN_WS : SEEN_EVERY)) { puts.seen = now; this.seenWritten = now; }
     // the phone's public network (hashed, last 2: Wi-Fi v4 + v6), for /where "same network"
     if (netHash) {
       this.lastNet = nk;
