@@ -94,4 +94,19 @@ class FilesLogicTest {
         org.junit.Assert.assertTrue(FilesLogic.isId(FilesLogic.thumbFid("a1b2c3d4e5f60718")))
         org.junit.Assert.assertEquals("a1b2c3d4e5f60718", FilesLogic.thumbFid(FilesLogic.thumbFid("a1b2c3d4e5f60718")))
     }
+
+    @Test fun popsUpOnlyForParentPicturesAndVideos() {
+        assertTrue(FilesLogic.popsUp(true, FilesLogic.IN, "image/jpeg"))
+        assertTrue(FilesLogic.popsUp(true, FilesLogic.IN, "image/gif"))
+        assertTrue(FilesLogic.popsUp(true, FilesLogic.IN, "video/mp4"))
+        assertFalse(FilesLogic.popsUp(true, FilesLogic.IN, "audio/mp4"))
+        assertFalse(FilesLogic.popsUp(true, FilesLogic.IN, "application/pdf"))
+        assertFalse(FilesLogic.popsUp(false, FilesLogic.IN, "image/png"))
+        assertFalse(FilesLogic.popsUp(true, FilesLogic.OUT, "image/png"))
+    }
+
+    @Test fun gifAndSample() {
+        assertTrue(FilesLogic.isGif("image/gif; x=1", "a")); assertTrue(FilesLogic.isGif("application/octet-stream", "A.GIF")); assertFalse(FilesLogic.isGif("image/png", "a.png"))
+        assertEquals(1, FilesLogic.sampleFor(1000, 800, 1080)); assertEquals(4, FilesLogic.sampleFor(4000, 3000, 1000)); assertEquals(1, FilesLogic.sampleFor(4000, 3000, 0))
+    }
 }

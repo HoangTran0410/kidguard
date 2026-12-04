@@ -541,6 +541,8 @@
     <string name="more_sent">Sent to your parent</string>
     <string name="more_sent_body">You\'ll get a notification when your parent answers.</string>
     <string name="msg_title">Message from your parent</string>
+    <string name="msg_photo">Your parent sent a photo</string>
+    <string name="msg_video">Your parent sent a video</string>
     <string name="msg_read">Got it</string>
     <string name="chat_title">Chat with your parents</string>
     <string name="chat_hint">Write a message</string>

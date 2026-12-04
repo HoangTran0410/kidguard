@@ -87,6 +87,20 @@ object FilesLogic {
     /** Images / videos of a chat go to Pictures/KidGuard, everything else to Download/KidGuard. */
     fun pictures(chat: Boolean, mime: String): Boolean = chat && ChatLogic.kind(mime).let { it == "image" || it == "video" }
 
+    /** A parent's chat photo / video / GIF opens the full-screen message page; audio and other files stay a notification only. */
+    fun popsUp(chat: Boolean, dir: String, mime: String): Boolean = chat && dir == IN && pictures(chat, mime)
+
+    fun isGif(mime: String?, name: String = ""): Boolean =
+        (mime ?: "").lowercase().substringBefore(';').trim() == "image/gif" || name.lowercase().endsWith(".gif")
+
+    /** Power-of-two inSampleSize so the decoded width stays >= [maxW] (never smaller than the screen), 1 when already small. */
+    fun sampleFor(w: Int, h: Int, maxW: Int): Int {
+        var s = 1
+        if (maxW <= 0) return s
+        while (w / (s * 2) >= maxW && h / (s * 2) >= 1) s *= 2
+        return s
+    }
+
     /** Relay fid of a file's thumbnail: each hex digit d of the id -> 15-d ("0" <-> "f"), still 16 hex, never equal to the id. */
     fun thumbFid(id: String): String = id.map { Integer.toHexString(15 - Character.digit(it, 16))[0] }.joinToString("")
 

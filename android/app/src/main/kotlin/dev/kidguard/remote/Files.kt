@@ -145,6 +145,8 @@ object Files {
             // a chat attachment from a parent = one chat entry (text and file are separate entries); the file notice below is the child's notification
             if (chat) Store.of(c).addChat("p", "", "", id, ChatLogic.att(id, name, mime, len, e.dur))
             notifyKid(c, e); kick()
+            if (!Flavor.HOME && FilesLogic.popsUp(chat, e.dir, mime))   // Home has no chat page
+                runCatching { MessageActivity.showMedia(c, id, c.getString(if (ChatLogic.kind(mime, name) == "video") R.string.msg_video else R.string.msg_photo)) }
             e to ""
         } catch (x: NoSpace) { null to "no space" } catch (x: Cut) { null to "incomplete" } catch (x: Exception) {
             Log.w(TAG, "file receive", x); null to "failed"

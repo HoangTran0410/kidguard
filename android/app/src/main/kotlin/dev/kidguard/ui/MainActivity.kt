@@ -1163,6 +1163,12 @@ class MessageActivity : Activity() {
     private val h = Handler(Looper.getMainLooper())
     private var textView: TextView? = null
     private var timeView: TextView? = null
+    private var scroll: android.widget.ScrollView? = null
+    private var mediaBox: android.widget.FrameLayout? = null
+    private var mediaImg: android.widget.ImageView? = null
+    private var playMark: View? = null
+    private var fileId = ""
+    private var gen = 0   // bumps per shown media: a slow decode of an older one is dropped
     private val wakeOff = Runnable { screenOnFlag(false) }
 
     override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(Lang.wrap(base))   // in-app language (Android 8-12)
@@ -1182,8 +1188,19 @@ class MessageActivity : Activity() {
         card.addView(timeView)
         textView = TextView(this).apply { textSize = 26f; setTextColor(ui.text); gravity = Gravity.CENTER; setLineSpacing(0f, 1.15f)
             setTypeface(typeface, android.graphics.Typeface.BOLD); setTextIsSelectable(false); setPadding(0, ui.dp(16), 0, ui.dp(20)) }
-        card.addView(android.widget.ScrollView(this).apply { isVerticalFadingEdgeEnabled = true; addView(textView)
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { weight = 1f } })
+        // a photo / video / GIF from the parent (file id in the intent): the media replaces the text
+        mediaImg = android.widget.ImageView(this).apply { adjustViewBounds = true; scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            maxHeight = (resources.displayMetrics.heightPixels * 0.6).toInt(); setOnClickListener { openFile() } }
+        playMark = android.widget.ImageView(this).apply { setImageResource(R.drawable.li_play); imageTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+            background = ui.shape(Color.argb(150, 0, 0, 0), 32); val p = ui.dp(16); setPadding(p, p, p, p); visibility = View.GONE
+            layoutParams = android.widget.FrameLayout.LayoutParams(ui.dp(64), ui.dp(64), Gravity.CENTER) }
+        mediaBox = android.widget.FrameLayout(this).apply { visibility = View.GONE; setPadding(0, ui.dp(12), 0, ui.dp(16))
+            addView(mediaImg, android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.CENTER)); addView(playMark)
+            layoutParams = LinearLayout.LayoutParams(-1, -2) }
+        card.addView(mediaBox)
+        scroll = android.widget.ScrollView(this).apply { isVerticalFadingEdgeEnabled = true; addView(textView)
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { weight = 1f } }
+        card.addView(scroll)
         card.addView(ui.button(getString(R.string.msg_read), R.drawable.li_thumbs_up, true) {
             runCatching { getSystemService(NotificationManager::class.java).cancel(NID) }; finish() }.apply {
             background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.argb(60, 255, 255, 255)), ui.shape(ui.primary, 27), null) })
@@ -1213,6 +1230,34 @@ class MessageActivity : Activity() {
     private fun setText(i: Intent) {
         textView?.text = i.getStringExtra("text") ?: ""
         timeView?.text = android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date())
+        fileId = i.getStringExtra("file") ?: ""
+        val media = fileId.isNotEmpty() && Files.get(this, fileId) != null
+        mediaBox?.visibility = if (media) View.VISIBLE else View.GONE
+        scroll?.visibility = if (media) View.GONE else View.VISIBLE
+        playMark?.visibility = View.GONE; mediaImg?.setImageDrawable(null)
+        if (media) showMedia(fileId)
+    }
+
+    /** Decode off the UI thread (downsampled to the screen width); a GIF animates from API 28, a video shows its thumbnail + play mark. */
+    private fun showMedia(id: String) {
+        val my = ++gen
+        val e = Files.get(this, id) ?: return
+        val w = resources.displayMetrics.widthPixels
+        Thread {
+            val d: android.graphics.drawable.Drawable? = runCatching { MessageMedia.load(this, e, w) }.getOrNull()
+            runOnUiThread {
+                if (my != gen || isFinishing) return@runOnUiThread
+                mediaImg?.setImageDrawable(d)
+                playMark?.visibility = if (ChatLogic.kind(e.mime, e.name) == "video") View.VISIBLE else View.GONE
+                (d as? android.graphics.drawable.AnimatedImageDrawable)?.start()
+            }
+        }.start()
+    }
+
+    /** Tap the media: the normal viewer (marks the file opened). */
+    private fun openFile() {
+        val vi = Files.viewIntent(this, fileId) ?: return
+        runCatching { startActivity(vi) }
     }
 
     /**
@@ -1229,26 +1274,29 @@ class MessageActivity : Activity() {
     /** On screen now: keep the message in the shade (Home without "Got it"), but drop the full-screen intent. */
     // delayed: on a second message show() posts its full-screen notice right after startActivity, often after this resume
     override fun onResume() { super.onResume(); h.removeCallbacks(quiet); h.postDelayed(quiet, 1_500) }
-    private val quiet = Runnable { if (!isFinishing) notice(this, textView?.text?.toString() ?: "", fullScreen = false) }
+    private val quiet = Runnable { if (!isFinishing) notice(this, textView?.text?.toString() ?: "", fullScreen = false, file = fileId) }
 
     override fun onDestroy() { h.removeCallbacksAndMessages(null); super.onDestroy() }
 
     companion object {
         private const val NID = 3
-        fun show(ctx: Context, text: String, lost: Boolean = false) {
-            val i = Intent(ctx, MessageActivity::class.java).putExtra("text", text).putExtra("lost", lost)
+        /** A parent's photo / video / GIF from the chat: the same page with the media ([file] = Files id); [text] is the shade line. */
+        fun showMedia(ctx: Context, file: String, text: String) = show(ctx, text, file = file)
+
+        fun show(ctx: Context, text: String, lost: Boolean = false, file: String = "") {
+            val i = Intent(ctx, MessageActivity::class.java).putExtra("text", text).putExtra("lost", lost).putExtra("file", file)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             runCatching { ctx.startActivity(i) }
             // background activity starts can be blocked: a heads-up notification with a full-screen intent shows it anyway
-            notice(ctx, text, fullScreen = true)
+            notice(ctx, text, fullScreen = true, file = file)
         }
 
         /**
          * [fullScreen] only until the message is on screen: SystemUI fires a pending full-screen intent again whenever the
          * keyguard comes up, so a parent's `lock` re-woke the phone at once while the message was open.
          */
-        private fun notice(ctx: Context, text: String, fullScreen: Boolean) = runCatching {
-            val i = Intent(ctx, MessageActivity::class.java).putExtra("text", text)
+        private fun notice(ctx: Context, text: String, fullScreen: Boolean, file: String = "") = runCatching {
+            val i = Intent(ctx, MessageActivity::class.java).putExtra("text", text).putExtra("file", file)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             val nm = ctx.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(NotificationChannel("msg", ctx.getString(R.string.ch_msg), NotificationManager.IMPORTANCE_HIGH))
