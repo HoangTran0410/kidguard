@@ -290,8 +290,12 @@ The first capture / first input of a session is logged in the phone log.
   `relayMigrate` offers it when `GET parents` shows `me.lk`). When a LAN call fails (or the parent app answers
   with a cached snapshot): probe `alt` then the `lan` / `ts.ip` of the relay state with `GET /api/hello` (4 s, `id` must
   match), switch `target` and retry ("đã tự kết nối lại" toast). Nothing found: `GET /state`, `POST /cmd`, `PUT /rules`
-  go to the relay for 60 s at a time (toast "đang đi qua relay"; relay reply shapes, commands `queued`), other routes
-  (screen, files, listen) fail as before. One heal attempt per kid per 20 s. Browser: probing works (CORS on `/api`),
+  go to the relay until the phone's address answers again (toast "đang đi qua relay"; relay reply shapes, commands `queued`;
+  a background `/api/hello` with proof + heal at most once a minute, `relocate.back`; the kid row reads "ngoài mạng nhà: qua relay"),
+  shared files / chat attachments / photos go over the relay file channel too (`fxRelay.base`), screen and listen fail as before.
+  Parent app: the proxy's `{"error":"offline"}` for a LAN kid counts as a network failure (falls back).
+  Parent app kid list "…" menu: "Chỉ đi qua relay" turns a LAN kid with relay credentials into a relay kid (its LAN
+  `target`/`id`/`token`/`alt` kept in `k.lan`), "Dùng lại mạng nhà" swaps back. Only the parent's list changes, not the phone. One heal attempt per kid per 20 s. Browser: probing works (CORS on `/api`),
   the relay fallback only in the parent app (the worker sends no CORS). A page served from the phone's old address
   dies with it (reload from the new one).
 - **LAN name** (0.9.38, `android/shared/LanName.kt`): while the guard runs, the kid phone advertises NSD (mDNS / DNS-SD)

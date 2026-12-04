@@ -179,7 +179,9 @@ async function call1(k, path, method, body, again) {
   // app mode: a cached snapshot means the phone/relay is unreachable, so commands cannot be delivered
   if (APP && method !== "GET" && viewDay && k === cur) throw new Error(t("e.viewOnly"));
   if (APP && method !== "GET" && cachedAt && k === cur) throw new Error(t("e.cachedOff"));
-  if (k.fb && k.via === "lan" && Date.now() - k.fb < 60000 && relayable(path, method)) { const j = await viaRelay(k, path, method, body); if (path === "/state" && k === cur) cachedAt = 0; return j; }
+  // fallen back to the relay: stay there until the home network answers again (looked for in the background, relocate.back);
+  // was 60 s then a LAN try in front of every request: "lost connection" + the LAN label each minute away from home (owner 2026-12-04)
+  if (k.fb && k.via === "lan" && k.relay && relayable(path, method)) { relocate.back(k); const j = await viaRelay(k, path, method, body); if (path === "/state" && k === cur) cachedAt = 0; return j; }
   let r; const t0 = Date.now();
   const rel = k.via !== "lan", out = rel ? wireOut(path, body) : body;
   // relay writes time out (45 s): a half-dead PUT must fail so the save bar shows, not block putQ for minutes
@@ -201,9 +203,27 @@ async function call1(k, path, method, body, again) {
   if (cf && k.via === "relay" && k.target === OLD_RELAY) throw errOf("oldRelay");   // dead for good, not "down for now"
   if (cf) throw errOf(t("e.relayDown", "Cloudflare " + cf[1]));
   if (j.error === "released" && j.at) throw errOf("released", t("e.releasedAt", dtFull(+j.at)));
+  // parent app: "offline" = its proxy could not reach the phone's address; for a LAN kid that is a network failure (relay fallback)
+  if (!r.ok && APP && j.error === "offline" && k.via === "lan") { const x = errOf("net", t("e.lost")); x.late = Date.now() - t0 > 3000; throw x; }
   if (!r.ok) throw errOf(APP && j.error === "offline" ? "offline" : j.error || ("HTTP " + r.status), null, j.retryAt);
   return rel ? wireIn(j) : j;
 }
+// LAN kid on its relay fallback: once a minute, in the background, check its home-network address (then the others, relocate);
+// the phone proves it holds our token. Found = back to the LAN for every request.
+relocate.back = function (k) {
+  if (relocate.back.busy.has(k) || Date.now() - (k.fbCheck || 0) < 60000) return;
+  k.fbCheck = Date.now(); relocate.back.busy.add(k);
+  (async () => {
+    try {
+      const sub = window.crypto && crypto.subtle && k.token, n = sub ? hexOf(crypto.getRandomValues(new Uint8Array(16))) : "";
+      const r = await fetch(lanApi(k.target) + "/hello" + (n ? "?n=" + n : ""), { signal: quick(4000) });
+      const h = r.ok ? await r.json() : null;
+      if (h && h.id === k.id && (!n || (Array.isArray(h.proof) && h.proof.includes(await lanProof(k.token, n))))) { k.fb = 0; if (k === cur) refresh(); return; }
+    } catch {}
+    try { await relocate(k); } catch {}   // moved to another address: relocate clears fb when it finds it
+  })().finally(() => relocate.back.busy.delete(k));
+};
+relocate.back.busy = new Set();
 
 // LAN kid whose address changed (DHCP, other Wi-Fi): try the addresses it reported before (state.lan, Tailscale ip),
 // then the ones in its relay state; still nothing -> state / commands / rules over its relay for a minute at a time.
@@ -535,7 +555,7 @@ async function boot() {
 }
 
 // kid list row: name, then (once the state arrives) online dot + last seen + battery (A5.10)
-const kidRow = (k, i) => `<div class="card row kr" role="button" tabindex="0" data-i="${i}"><span class="sp" style="min-width:0"><b>${ic("user")} ${esc(k.name)}</b><span class="mute kb" data-kb="${i}" style="display:block">${APP ? (k.via === "lan" ? t("via.lan") : "relay") : "&nbsp;"}</span></span><button type="button" class="ghost kx" data-x="${i}" aria-label="${esc(t("kid.more", k.name))}">${ic("ellipsis")}</button>${ic("chevron-right")}</div>`;
+const kidRow = (k, i) => `<div class="card row kr" role="button" tabindex="0" data-i="${i}"><span class="sp" style="min-width:0"><b>${ic("user")} ${esc(k.name)}</b><span class="mute kb" data-kb="${i}" style="display:block">${APP ? (k.via === "lan" ? t(k.fb ? "via.lanFb" : "via.lan") : "relay") : "&nbsp;"}</span></span><button type="button" class="ghost kx" data-x="${i}" aria-label="${esc(t("kid.more", k.name))}">${ic("ellipsis")}</button>${ic("chevron-right")}</div>`;
 // kids found gone by kidBrief: removing them needs no typed word
 kidRow.gone = new WeakSet();
 // owner 2026-11-20: tap the row = open; the ... menu holds what can be done from the list (rename here, remove)
@@ -548,7 +568,7 @@ kidRow.wire = list => {
   });
 };
 kidRow.menu = async k => {
-  const m = await sheet(`<div class="dp" role="dialog" aria-modal="true" aria-labelledby="askT">${sheetHead("user", esc(k.name))}<div class="list">${navRow('data-km="ren"', "notebook-pen", t("rp.ren"), t("kid.renSub"))}${navRow('data-km="del"', "trash-2", t("kid.del"))}</div></div>`,
+  const m = await sheet(`<div class="dp" role="dialog" aria-modal="true" aria-labelledby="askT">${sheetHead("user", esc(k.name))}<div class="list">${navRow('data-km="ren"', "notebook-pen", t("rp.ren"), t("kid.renSub"))}${APP && k.via === "lan" && k.relay ? navRow('data-km="rel"', "globe", t("kid.toRelay"), t("kid.toRelaySub")) : ""}${APP && k.via === "relay" && k.lan ? navRow('data-km="lan"', "wifi", t("kid.toLan"), t("kid.toLanSub")) : ""}${navRow('data-km="del"', "trash-2", t("kid.del"))}</div></div>`,
     (pop, done) => pop.querySelectorAll("[data-km]").forEach(b => b.onclick = () => done(b.dataset.km)));
   if (m === "ren") {
     let n = "";
@@ -556,7 +576,18 @@ kidRow.menu = async k => {
     if (!(await ask(t("kid.renP"), t("rp.ren"), false, "", inp, () => !!(n = ($("#askKn") || {}).value?.trim() || ""))) || !n || n === k.name) return;
     k.name = n; save(kids); toast("ok|" + t("watch.renDone"));
   } else if (m === "del") { if (!(await dropKid(k, kidRow.gone.has(k)))) return; }
-  else return;
+  // owner 2026-12-04: a kid that is rarely on the home network: the relay only (no LAN try first), and back again.
+  // The phone keeps both; only this list entry changes (the LAN address is kept in k.lan for the way back).
+  else if (m === "rel" && k.via === "lan" && k.relay) {
+    const rl = k.relay;
+    k.lan = { target: k.target, id: k.id, token: k.token, alt: k.alt };
+    Object.assign(k, { via: "relay", target: rl.url, id: rl.id, token: rl.token }); if (rl.own) k.own = 1; else delete k.own;
+    delete k.relay; delete k.alt; k.fb = 0; save(kids); toast("ok|" + t("kid.viaDone"));
+  } else if (m === "lan" && k.via === "relay" && k.lan) {
+    const l = k.lan, rl = { url: k.target, id: k.id, token: k.token }; if (k.own) rl.own = 1;
+    Object.assign(k, { via: "lan", target: l.target, id: l.id, token: l.token, relay: rl }); if (l.alt) k.alt = l.alt;
+    delete k.lan; delete k.own; save(kids); toast("ok|" + t("kid.viaDone"));
+  } else return;
   reScreen ? reScreen() : boot();
 };
 // a saved kid that can't come back by itself: paired with the killed relay, released (relay says "released"), or the relay no longer knows us
