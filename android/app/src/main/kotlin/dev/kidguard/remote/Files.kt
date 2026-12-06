@@ -402,6 +402,23 @@ object Files {
         if (e.dir == FilesLogic.OUT && e.st == FilesLogic.NEW) { setSt(c, e.id, FilesLogic.FETCHED); kick() }   // on the relay for the parent: a chat bubble stops saying "waiting"
     }
 
+    /** A file of any size up to the relay's cap to the parent, in 1 MB chunks (history export). */
+    fun pushFile(c: Context, fid: String, name: String, f: File) {
+        require(FilesLogic.isId(fid))
+        val (base, token) = relay(c) ?: return
+        val size = f.length(); val n = FilesLogic.chunks(size)
+        f.inputStream().use { ins ->
+            for (i in 0 until n) {
+                val want = if (i < n - 1) FilesLogic.CHUNK else (size - FilesLogic.CHUNK.toLong() * (n - 1)).toInt()
+                val buf = ByteArray(want); var got = 0
+                while (got < want) { val r = ins.read(buf, got, want - got); if (r < 0) throw IOException("short"); got += r }
+                val q = "?fid=$fid&i=$i&n=$n&to=parent&size=$size&name=${URLEncoder.encode(name, "UTF-8")}"
+                val h = conn(base + q, "POST", token).apply { doOutput = true; setRequestProperty("Content-Type", FilesLogic.OCTET); setFixedLengthStreamingMode(want) }
+                try { h.outputStream.use { it.write(buf) }; val rc = h.responseCode; if (rc != 200) throw PushRefused(rc) } finally { h.disconnect() }
+            }
+        }
+    }
+
     /** One small blob (< 1 chunk, e.g. a wrong-PIN photo, Shot.kt) to the relay for the parent, same file channel. */
     fun pushBytes(c: Context, fid: String, name: String, b: ByteArray, extra: String = "") {
         require(b.size <= FilesLogic.CHUNK && FilesLogic.isId(fid))
@@ -437,6 +454,12 @@ object Files {
                                 cur = try { if (g.responseCode != 200) throw IOException("chunk HTTP ${g.responseCode}"); java.io.ByteArrayInputStream(g.inputStream.use { it.readBytes() }) } finally { g.disconnect() }
                             }
                         }
+                    }
+                    val histKinds = HistImport.relayName(f.optString("name"))
+                    if (histKinds != null) {   // a history backup from the parent: merged, never shown in the shared folder
+                        runCatching { HistDb.importFrom(c, ins, HistLogic.kinds(histKinds)) }.onFailure { Log.w(TAG, "hist import", it) }
+                        val d = conn("$base?fid=$fid", "DELETE", token); runCatching { d.responseCode }; d.disconnect()
+                        continue
                     }
                     val (e, code) = if (get(c, fid) != null) null to "dup" else receive(c, f.optString("name"), if (size <= FilesLogic.MAX_RELAY) size else -1, null, ins, fid, f.optInt("chat") == 1)
                     // network trouble or a full phone: keep it on the relay (1 h TTL) for the next sync; anything else will not get better

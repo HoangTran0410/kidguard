@@ -150,7 +150,7 @@ class Http(private val tag: Any, private val handler: (Req) -> Res) {
         }
         val method = parts[0].uppercase()
         // shared-file upload: streamed to storage by Files.kt (<= 200 MB), never held in memory
-        if (method == "PUT" && path.startsWith("/api/files/")) {
+        if (method == "PUT" && (path.startsWith("/api/files/") || path == "/api/histimport")) {
             val n = headers["content-length"]?.toLongOrNull() ?: -1L
             if (n > FilesLogic.MAX_LAN) throw TooBig()
             return Req(method, path, query, headers, ByteArray(0), i, n)

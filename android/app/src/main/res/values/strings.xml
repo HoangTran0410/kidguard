@@ -1266,4 +1266,13 @@
     <string name="admin_off_warn">Your parent gets an alert. KidGuard stops protecting this phone.</string>
     <string name="ev_pair_remote">A new parent device paired from anywhere: %1$s (code + PIN).</string>
     <string name="main_hint_any">On the parent\'s phone: scan this QR code (KidGuard app or camera), then enter the parent PIN. Same Wi-Fi or not, both work.\nNo camera? Open the KidGuard page, Add a kid, and enter the 6-digit code above.</string>
+    <string name="log_hist_clear">Your parents deleted history older than %1$d days</string>
+    <string name="log_hist_clear_all">Your parents deleted all history</string>
+    <string name="log_hist_import">Your parents restored history: %1$d rows added</string>
+    <string name="ev_hist_import">History restored: %1$d rows added (log %2$d, events %3$d, places %4$d, battery %5$d)</string>
+    <string name="log_store_trim">Storage almost full: history before %1$s deleted (%2$d MB)</string>
+    <string name="ev_store_trim">Storage almost full on the phone: history before %1$s deleted (%2$d MB)</string>
+    <string name="ch_histtrim">Storage warning</string>
+    <string name="hist_trim_title">Storage is almost full</string>
+    <string name="hist_trim_text">The oldest history was deleted to free space.</string>
 </resources>

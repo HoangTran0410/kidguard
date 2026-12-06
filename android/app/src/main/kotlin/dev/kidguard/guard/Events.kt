@@ -19,7 +19,7 @@ object Events {
     /** Alert level (C7): these kinds are "important" (Telegram /quiet, parent app channels); every other kind is info. */
     val IMPORTANT = setOf("sos", "tamper", "lost", "request", "word", "watchTg", "urgent")   // urgent = the child opened an app with protection paused (Urgent)
     /** Events that only go to the log, never to Telegram / FCM / the parent app's notifications (noise): Tailscale drop and return. */
-    val NO_PUSH = setOf("tsDown", "tsUp")
+    val NO_PUSH = setOf("tsDown", "tsUp", "histImport")   // histImport: the parent who imported already sees the result
     fun important(kind: String): Boolean = kind in IMPORTANT
 
     /**

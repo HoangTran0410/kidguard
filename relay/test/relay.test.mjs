@@ -217,7 +217,7 @@ ck("logday PUT ok",(await (await PL("logday",{day:"2026-11-10",days:{"2026-11-10
 ck("logday: ask cleared after the PUT",!(await (await PL("sync",{})).json()).logday);
 l=await (await fetch(`${B}/c/${idl}/logday?day=2026-11-10`,{headers:H()})).json();ck("logday GET returns stored + at",l.logday&&l.logday.ev.length==1&&l.logday.lg.length==1&&l.logday.at>0&&l.logday.days["2026-11-10"]===2);
 ck("logday GET does not ask",!(await (await PL("sync",{})).json()).logday);
-ck("logday PUT >100KB 413",(await PL("logday",{day:"2026-11-09",lg:[{m:"a".repeat(110000)}]},"PUT")).status==413);
+ck("logday PUT >160KB 413",(await PL("logday",{day:"2026-11-09",lg:[{m:"a".repeat(170000)}]},"PUT")).status==413);
 for(const d of ["2026-11-01","2026-11-02","2026-11-03","2026-11-04","2026-11-05"])await PL("logday",{day:d,ev:[],lg:[]},"PUT");
 l=await (await fetch(`${B}/c/${idl}/logday?day=2026-11-10`,{headers:H()})).json();ck("logday keeps only the newest 4 days",l.logday===null);
 l=await (await fetch(`${B}/c/${idl}/logday?day=2026-11-05`,{headers:H()})).json();ck("logday newest still there",!!l.logday);

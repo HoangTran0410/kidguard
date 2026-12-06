@@ -338,7 +338,7 @@ function setTab(b) {
   ${phone ? `<div class="sec">${t("sec.kid")}</div><div class="list sgl">${M.kid}${sysP}</div>${M.track}` : ""}
   ${secGrp(t("set.security"), [secMix("s-sec", "key-round", t("mx.sec"), t("mx.secD"), [pinP, S.totp], pinP.chip), pairedP])}
   ${secGrp(t("set.conn"), [secMix("s-remote", "route", t("mx.remote"), t("mx.remoteD"), [tsCard(lan), relayP]), tgHtml(), watchCard(), aiCard()], "awaySec", lan ? `<p class="mute" style="margin:0 4px 10px">${t("away.cmp")}</p>` : "")}
-  ${secGrp(phone ? t("sec.setup") : t("sec.kid"), [secMix("s-kid", "user", t("mx.kid"), t("mx.kidD"), [nameP, keepP, rx.part(), redoP, a2P], null), featCard(), updCard(), phone ? null : sysP, secMix("s-adv", "code", t("mx.adv"), t("mx.advD"), [devCard(), shCard()], null)])}
+  ${secGrp(phone ? t("sec.setup") : t("sec.kid"), [secMix("s-kid", "user", t("mx.kid"), t("mx.kidD"), [nameP, keepP, rx.part(), redoP, a2P], null), featCard(), hd.card(), updCard(), phone ? null : sysP, secMix("s-adv", "code", t("mx.adv"), t("mx.advD"), [devCard(), shCard()], null)])}
   ${phone ? M.general : ""}
   <div class="dz" style="margin-top:22px">${secGrp("", [dangerP])}</div>
   </div>`;
@@ -400,7 +400,7 @@ function setTab(b) {
       if (!f.isConnected && k === cur && $("#f-pin")) { $("#f-pin").value = p; $("#f-pin").focus(); }   // a poll redrew the tab meanwhile: the new field gets it back
     } finally { bt.removeAttribute("aria-busy"); }
   };
-  bindCopy(); rpWire();
+  bindCopy(); rpWire(); hd.bind();
   if ($("#offRelay")) $("#offRelay").onclick = async () => {
     const k = cur;
     if (!(await ask(t("relay.offAsk"), t("relay.off"))) || k !== cur) return;

@@ -305,6 +305,7 @@ class Guard : Service() {
         opt("support") { Support.poll(this) }
         opt("adbTcp") { Shell.tick(this, now) }
         opt("autoGrant") { AutoGrant.tick(this, now) }
+        opt("histGuard") { HistDb.guard(this) }
         val slow = LocPace.slow(stillRuns, motionArmed)
         opt("track") { if (r.trackMin > 0 && now - lastTrackTry >= LocPace.trackEveryMs(r.trackMin, slow) - 5_000L) { lastTrackTry = now; trackFix(r.trackMin) } }
         opt("location") { keepLocation(r) }
@@ -594,6 +595,7 @@ class Guard : Service() {
             .put("history", store.history)
             .put("track", store.track(2))
             .put("batLog", store.batLog(2))
+            .apply { HistDb.stats(this@Guard)?.let { put("hist", it) } }
             .apply { if (!Flavor.HOME) runCatching { TimetableLogic.forParent(HomeFile.load(this@Guard)?.timetable) }.getOrNull()?.let { put("timetable", it) } }
             .put("calls", Calls.recent(this)).put("callsCap", Calls.cap(this))
             .put("requests", store.requests())
@@ -817,6 +819,8 @@ class Guard : Service() {
         "snapList" -> SnapPull.command(this, c)   // photo history page over the relay file channel (LAN: GET /snaps)
         "snapUp" -> RemoteSnap.up(this, c)        // one kept photo or its thumbnail over the relay file channel
         "snapDel" -> { val ids = FilesLogic.ids(c); if (ids == null) "bad id" else { RemoteSnap.delete(this, ids); store.log(R.string.log_snap_del, ids.size); "ok" } }
+        "histClear" -> HistCmd.clear(this, c)     // {days, kinds?}: history rows older than n days deleted (0 = all)
+        "histExport" -> HistCmd.export(this, c)   // {fid, from, to, kinds?, fmt?}: backup file on the relay file channel
         "chatDel" -> ChatDel.command(this, c)     // {ids:[message ids], files?: true}: bulk delete chat messages
         "smsPull" -> Sms.command(this, c)   // rule watch.notif: a page of recent notifications over the relay file channel
         "shotUp" -> Shot.command(this, c)       // wrong-PIN photo over the relay (Shot.kt)

@@ -256,6 +256,7 @@ document.addEventListener("change", confirmGate, true);
 // ui = element ids (a card id disables the whole card) shown disabled with the note + "Update the kid's phone".
 // New relay command or rule key ⇒ add it here: scripts/check-need.mjs fails otherwise (CI + build.sh).
 const NEED = [
+  { v: "0.9.83", cmd: ["histClear", "histExport"], ui: ["s-hist"] },
   { v: "0.9.82", rule: ["urgentOpen"], ui: ["f-urg"] },
   { v: "0.9.80", rule: ["ttLock", "cells", "sig", "tt"] },
   { v: "0.9.71", ui: ["camGo", "camNow"] },
@@ -339,7 +340,7 @@ function pinRefused(r) {
 }
 // Commands the worker drops after 10 min when the phone is offline (relay/src/index.js SHORT): a "now" action must not run later by surprise
 // = relay `SHORT` (relay/src/index.js): dropped after 10 min if the phone never took them; everything else waits 24 h
-const SHORT_CMDS = new Set(["uiUpdate", "lock", "locate", "message", "chatClear", "chatFileDel", "chatDel", "snapDel", "snapUp", "snapList", "ring", "wake", "ringStop", "listenStop", "reboot", "clearData", "pinSet", "pinReset", "pinResetCancel", "openPairing", "adbShell", "unlockEnd", "fixPerms", "selfOpen", "tsInstall"]);
+const SHORT_CMDS = new Set(["uiUpdate", "lock", "locate", "message", "chatClear", "chatFileDel", "chatDel", "snapDel", "snapUp", "snapList", "ring", "wake", "ringStop", "listenStop", "reboot", "clearData", "pinSet", "pinReset", "pinResetCancel", "openPairing", "adbShell", "unlockEnd", "fixPerms", "selfOpen", "tsInstall", "histClear", "histExport"]);
 async function cmd(c, okMsg, q) {
   const k = cur, a0 = q || (q === false ? null : askOf(c.type)) || (c.type === "message" ? [t("askMsg", c.text), t("send")] : null);
   // dangerous: name the kid in the text, so a dialog for A can never be mistaken for B
@@ -505,7 +506,7 @@ const totpHtml = s => `<div class="alert warn" style="margin-top:10px">${s.phase
     : `<p><b>${t("totp.verifyH")}</b></p><div class="row"><input id="totpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" aria-label="${esc(t("totp.verifyH"))}" value="${esc(s.code || "")}" style="width:8em;letter-spacing:.15em;font-variant-numeric:tabular-nums"><button class="pri sp" id="totpCheck">${ic("check")} ${t("totp.check")}</button><button id="totpCancel">${t("totp.cancel")}</button></div>
     ${s.err ? `<p class="bad" role="alert">${ic("triangle-alert")} ${esc(s.err)}</p>` : ""}`}</div>`;
 // ---- v0.6: events, chores, zones, templates ----
-const EV_IC = { call: "phone", zoneIn: "map-pin", zoneOut: "route", battery: "battery-full", newApp: "package", clock: "clock", pairing: "link", tamper: "triangle-alert", unlock: "lock-open", checkin: "hand", launcher: "house", adminOpen: "key-round", tsDown: "wifi-off", tsUp: "wifi", chat: "message-square" };
+const EV_IC = { call: "phone", zoneIn: "map-pin", zoneOut: "route", battery: "battery-full", newApp: "package", clock: "clock", pairing: "link", tamper: "triangle-alert", unlock: "lock-open", checkin: "hand", launcher: "house", adminOpen: "key-round", tsDown: "wifi-off", tsUp: "wifi", chat: "message-square", storeTrim: "hard-drive", histImport: "upload" };
 // phone log line kind (log[].k, protocol) -> icon + tone; lines from older phones have no k
 const LOG_IC = { watch_read: ["eye"], pin_wrong: ["key-round", "bad"], unlock: ["lock-open"], paired: ["link"], ai_on: ["bot"], ai_off: ["bot"], tz: ["globe"], loc_fixed: ["map-pin"],
   usage_off: ["triangle-alert", "bad"], new_app: ["package"], suspended: ["pause"], unsuspended: ["play"], recover_open: ["refresh-cw"],

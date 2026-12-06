@@ -150,7 +150,13 @@ class Api(private val g: Guard) {
             p == "/input" && r.method == "POST" -> Res.json(JSONObject().put("result",
                 runCatching { Acc.input(JSONObject(r.text)) }.getOrDefault("bad input")).toString())
             p == "/device" -> Res.json(DeviceInfo.get(g, if (r.query["fresh"] == "1") DeviceLogic.FRESH_MS else DeviceLogic.TTL_MS).toString())   // "Máy" view, cached 60 s
-            p == "/track" -> Res.json(JSONObject().put("track", track(((r.query["days"]?.toIntOrNull()) ?: 7).coerceIn(1, 7))).toString())
+            p == "/track" -> trackRes(r.query)
+            p == "/histexport" -> histExport(r.query)
+            p == "/histimport" && r.method == "PUT" -> {
+                val ins = r.input ?: return Res.json("""{"error":"no body"}""", 400)
+                val o = HistDb.importFrom(g, ins, HistLogic.kinds(r.query["kinds"]))
+                Res.json(o.toString(), if (o.has("error") && !o.has("added")) 400 else 200)
+            }
             // Nhật ký: one local day of log lines + events from the 90-day history (docs/protocol.md "Log history")
             p == "/logday" -> HistDb.day(g, r.query["day"] ?: "")?.let { Res.json(it.toString()) } ?: Res.json("""{"error":"bad day"}""", 400)
             p == "/icon" -> icon(r.query["pkg"] ?: "")
@@ -171,7 +177,27 @@ class Api(private val g: Guard) {
         }
     }
 
-    private fun track(days: Int): org.json.JSONArray = store.track(days)
+    /** `/track`: `?from=&to=` ms, `?day=yyyy-MM-dd`, the old `?days=1..7`, or `?summary=1` (days with points + km). */
+    private fun trackRes(q: Map<String, String>): Res {
+        if (q["summary"] == "1") return Res.json(JSONObject().put("days", HistDb.trackDays(g)).toString())
+        val now = System.currentTimeMillis()
+        val (from, to) = q["day"]?.let { HistLogic.dayRange(it, java.util.TimeZone.getDefault()) ?: return Res.json("""{"error":"bad day"}""", 400) }
+            ?: if (q["from"] != null || q["to"] != null) (q["from"]?.toLongOrNull() ?: 0L) to (q["to"]?.toLongOrNull() ?: Long.MAX_VALUE)
+            else Usage.midnightAgo(((q["days"]?.toIntOrNull()) ?: 7).coerceIn(1, 7) - 1, now) to Long.MAX_VALUE
+        val (a, cut) = HistDb.track(g, from, to, HistLogic.TRACK_ANSWER)
+        return Res.json(JSONObject().put("track", a).apply { if (cut) put("cut", true) }.toString())
+    }
+
+    /** `GET /histexport?from=&to=&kinds=log,ev,trk,bat&fmt=json|gpx`: the backup file, streamed. */
+    private fun histExport(q: Map<String, String>): Res {
+        val gpx = q["fmt"] == "gpx"
+        val kinds = if (gpx) listOf("trk") else HistLogic.kinds(q["kinds"])
+        if (kinds.isEmpty()) return Res.json("""{"error":"bad kinds"}""", 400)
+        val from = q["from"]?.toLongOrNull()?.coerceAtLeast(0) ?: 0L; val to = q["to"]?.toLongOrNull() ?: Long.MAX_VALUE
+        return Res(200, if (gpx) "application/gpx+xml" else "application/json", ByteArray(0),
+            mapOf("Content-Disposition" to "attachment; filename=" + (if (gpx) "kidguard-history.gpx" else "kidguard-history.json")),
+            stream = { out -> HistDb.export(g, out, from, to, kinds, if (gpx) "gpx" else "json", store.id) })
+    }
 
     private val iconCache = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, ByteArray>(64, 0.75f, true) {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<String, ByteArray>?) = size > 200 })   // access-ordered LRU of PNG bytes

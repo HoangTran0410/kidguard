@@ -364,6 +364,8 @@ relay (`relay`, `tailscale`) have no code. A new relay command = a new row here,
 | `snapUp` | `su` |
 | `snapDel` | `sd` |
 | `snap` | `sn` |
+| `histClear` | `hz` |
+| `histExport` | `hq` |
 | `lock` | `lk` |
 | `locate` | `lc` |
 | `message` | `ms` |
@@ -749,15 +751,18 @@ Steps 1-6 are identical on all four paths. `SelfSetup` omits steps 7-8 (`am star
 - Schedules without `tt` are shown under "Khung giờ khác" as before.
 
 ## Battery history (2026-11-22)
-- State: `"batLog": [[t, pct, charging 0/1], …]` = points since local midnight of YESTERDAY (`BatLog.kt`, Store pref `batLog`,
-  7 days / 3000 points kept on the phone). A point is stored by `Guard.batteryCheck` (every tick) when the percent or
+- State: `"batLog": [[t, pct, charging 0/1], …]` = points since local midnight of YESTERDAY (`BatLog.kt`; rows live in HistDb table `bat` since 2026-12-07, no cap, see "History storage"). A point is stored by `Guard.batteryCheck` (every tick) when the percent or
   charging changes, else every 30 min. No point for > 90 min = no data (phone off / app stopped): the page breaks the line.
 - Relay: sent like `track` (append-only): partial states carry `"_bat":{"from":<first t>,"add":[new points]}` (whole
   `"batLog"` when the worker's last point is gone); left out of the WS "something the parent sees changed" hash.
 - Page: the battery cell of "Điện thoại của con" opens a sheet: 2-day line chart (green = charging, touch = time + %),
   drain %/h over unplugged stretches of the last 24 h, last charge (from - to, % -> %). No `batLog` (older kid app) =
   "update KidGuard on the kid's phone".
-- LAN: `GET /api/track?days=7` -> `{"track": [...]}` (all stored points, max 7 days).
+- LAN: `GET /api/track` -> `{"track": [[t, lat, lon, acc], ...]}`, oldest first. Range (2026-12-07, history is no longer capped, see "History storage"):
+  `?from=<ms>&to=<ms>` (to exclusive) or `?day=yyyy-MM-dd` (phone time zone) or the old `?days=1..7` (since local midnight N-1 days ago; still
+  works for old pages). At most 20,000 points per answer (the newest kept; `"cut": true` when older ones were left out). `?summary=1` ->
+  `{"days": {"yyyy-MM-dd": {"n": points, "km": 12.3}}}` for every day with points (km = sum of the hops, hops over 5 km/min ignored = GPS jumps).
+  Relay: no `/track` route; one day rides in the `logday` answer (`"trk"`, `"tdays"`, below), the last 2 days in state `track`.
 - Page "Vị trí" tab: map of the chosen day (Hôm nay / Hôm qua; via LAN also older days) drawn WITHOUT external
   scripts: OSM tiles as <img> (`https://tile.openstreetmap.de/{z}/{x}/{y}.png` first, `https://tile.openstreetmap.org/...`
   as fallback per tile: .org is blocked on some ISPs) + an SVG polyline/dots, auto-fit zoom, point list with times, tap a
@@ -1401,21 +1406,64 @@ Only volume, brightness, screen timeout and Do Not Disturb; anything else goes t
   (SHA-256 of each). Fixed names: QR provisioning, setup scripts, install.html and both updaters use them; never rename them.
   No `.sha256` files and no versioned copies since 0.9.49 (apps <= 0.9.48 read `.sha256`: update those by hand).
 
+## History storage: no cap, export, clear (2026-12-07, owner: "cứ limit làm gì")
+- Owner rule: history is kept until the phone runs low on storage. `HistDb` (SQLite `kghist.db`) holds three tables: `h` (log lines + events), `trk`
+  (location `t, lat, lon, acc`, moved out of prefs `track`; the old 7 days / 3000 points cap is gone; one-time import of the prefs array, then the pref is removed;
+  `Track.shouldStore` unchanged) and `bat` (battery `t, pct, chg`, moved out of prefs `batLog`, 7 days cap gone). State keeps only its small tails
+  (`log` / `events` 50, `track` and `batLog` = today + yesterday): nothing in the state shape changes except the new `hist` field.
+- Storage guard (`HistGuard` in HistDb.kt, once a day and after every 500 writes): free space of the data partition below max(1 GB, 5 % of the partition) ->
+  oldest days deleted across all three tables, a day at a time, until free space is above the limit + 100 MB or only 7 days remain (a floor). Then: a kid notification
+  on the low-priority channel `histtrim` ("Bộ nhớ gần đầy: đã xoá lịch sử cũ nhất" / "Storage is almost full: oldest history deleted"), a log line and a parent event
+  `{"kind": "storeTrim", "text": "Bộ nhớ gần đầy: đã xoá lịch sử đến <yyyy-MM-dd> (<n> MB)"}` (the text is free text; the page may build its own from `hist.trim`).
+  At most one trim notice a day. `hist.warn` (below) is true while free space is under the limit, so the page can warn BEFORE anything is deleted.
+- State `hist` (every state, cached 10 min on the phone): `{"b": {"log": bytes, "ev": bytes, "trk": bytes, "bat": bytes}, "n": {same keys: rows},
+  "oldest": <ms of the oldest row, 0 = none>, "db": <file bytes>, "free": <MB free on the data partition>, "total": <MB>, "warn": bool, "trim": {"t": ms, "mb": freed, "from": "yyyy-MM-dd"}, "imp": {"t": ms, "add": {"log","ev","trk","bat"}, "bad": n}}`
+  (`trim` only after a guard trim, `imp` only after an import; each kept until the next). Sizes are estimates (row bytes), not file bytes. Missing `hist` = older phone.
+  Over the relay the field is part of the normal state (left out of the WS "something changed" hash).
+- Command `histClear {days: n (0..36500), kinds?: ["log","ev","trk","bat"]}` (code `hz`; worker `CMDS`, `ONCE` (destructive), `SHORT`; NOT PIN-gated, like `chatClear`):
+  deletes the rows OLDER than n days (n = 0 deletes everything of those kinds; default kinds = all four). Answers `ok` | `bad days` | `bad kinds`. The child's log gets
+  one line (`log_hist_clear`, "Bố mẹ đã xoá lịch sử cũ hơn n ngày"). The page sends a red confirm first.
+- Kind names (the only ones that exist; notifications / SMS / chat / photos keep their own stores and caps, they are NOT in this file): `log` (log lines),
+  `ev` (events), `trk` (location points), `bat` (battery points). `kinds` = comma list on LAN (`kinds=log,trk`), array in commands; default = all four; unknown names -> `bad kinds`.
+- Backup file (one versioned JSON, streamed in and out): `{"v":1,"app":"kidguard-hist","kid":"<kid id>","from":ms,"to":ms,"at":ms,"kinds":["log","ev","trk","bat"],
+  "n":{"log":rows,"ev":rows,"trk":rows,"bat":rows},"tables":{"log":[{"t","k","m"}],"ev":[{"t","id","kind","text","zone?"}],"trk":[[t,lat,lon,acc]],"bat":[[t,pct,chg 0/1]]}}`.
+  The header (`v`, `app`, `kid`, `from`, `to`, `at`, `kinds`, `n`) is written BEFORE `tables` and is a few hundred bytes: the page reads the first 4 KB of a chosen
+  file locally (`File.slice(0, 4096)`, parse up to `"tables"`) to show which kinds and how many rows it holds, before uploading anything. `kinds` lists the tables that are in the file.
+- Export: LAN `GET /api/histexport?from=<ms>&to=<ms>&kinds=log,ev,trk,bat&fmt=json|gpx` streams the file (`Content-Disposition: attachment; filename=kidguard-history.json|.gpx`;
+  `from` default 0, `to` exclusive, default now). `gpx` = the `trk` rows only (view-only, GPX 1.1, one `<trk>` per local day, UTC `<time>`; no import). `kinds` empty -> 400 `bad kinds`.
+  Relay: command `histExport {fid, from, to, kinds?, fmt?}` (code `hq`; `SHORT`, not destructive): the phone writes the file to a temp file and pushes it on the file channel
+  (1 MB chunks, to = parent, name `kidguard-history.json` or, when not all kinds, `kidguard-history.<kind>+<kind>.json`; gpx: `kidguard-history.gpx`); the page polls `/file?to=parent`
+  like `tab-seen.js pullPage`, fetches `GET /file?fid&i` per chunk, then DELETE. Answers `ok` | `bad fid` | `bad kinds` | `empty` (no rows) | `too big` (estimate over 45 MB: ask a shorter range / fewer kinds).
+  A later failure (relay refuses, 50 MB) is a child log line like any file push failure; the page times out.
+- Import (restore, same phone after a reinstall or a new phone): merges, never replaces. LAN `PUT /api/histimport?kinds=trk,ev` (kinds default all; body = the file, streamed, <= 200 MB)
+  -> `{"added": {"log": n, "ev": n, "trk": n, "bat": n}, "bad": rows skipped as invalid}`; errors `{"error": "bad file"}` (not JSON / wrong `app` / `tables` before the header) or `{"error": "bad version"}`
+  (400); a file cut off half way answers 200 with `"error": "failed"` and the `added` so far (each 2000-row batch is committed). Only the requested kinds are read, other tables in the file are skipped.
+  Relay: no command. The page uploads the file on the shared-file channel (`POST /file?fid&i&n&to=kid&size&name=<name>` as for fileUp, name `kidguard-history.json` = all kinds in the file,
+  or `kidguard-history.<kind>+<kind>.json` = only those); the phone's `Files.pull` recognises that name (`HistImport.relayName`), merges and deletes it, and NEVER shows it in the shared folder.
+  The result is state `hist.imp` + the parent event `histImport` (below); the child's log gets one line. Dedupe: `log` / `ev` unique on (kind of row, `t`, `k`/`kind`, `id`), `trk` and `bat` unique on `t`;
+  the existing row wins; importing the same file twice adds 0. Rows are validated (`t` > 0 and not over a day in the future, lat -90..90, lon -180..180, pct 0..100, texts cut to 2000 chars).
+  Parent event `{"kind": "histImport", "text": "Đã khôi phục lịch sử: thêm 5230 dòng (nhật ký ..., sự kiện ..., vị trí ..., pin ...)"}` after a merge that added rows.
+- Free space and sizes are only a hint for the page; the phone never refuses a write for space (the guard deletes instead).
+- `release` / unpair: unchanged, `HistDb.wipe` deletes `kghist.db` (and with it all three tables).
+
 ## Log history, the "Nhật ký" tab (after 0.9.14)
-- The phone keeps every log line and event 90 days / 30,000 rows (`HistDb.kt`, SQLite `kghist.db`, table `h`, index on `t`;
-  pure part `HistLogic.kt`); rows older than that go hourly. The 50 + 50 rows already in prefs are imported once when the
+- The phone keeps every log line and event with NO age or row cap (2026-12-07; was 90 days / 30,000 rows; `HistDb.kt`, SQLite `kghist.db`, table `h`, index on `t`;
+  pure part `HistLogic.kt`); only the storage guard below deletes old rows. The 50 + 50 rows already in prefs are imported once when the
   file is created. Writes are queued on a background thread. A successful `release` deletes the file.
 - State is unchanged: `"log"` and `"events"` still carry only the latest 50 each (older pages keep working from them).
-- One day, in the phone's time zone: LAN `GET /api/logday?day=2026-11-10` -> `{"day", "days": {"yyyy-MM-dd": rows, ...last 90 days,
+- One day, in the phone's time zone: LAN `GET /api/logday?day=2026-11-10` -> `{"day", "days": {"yyyy-MM-dd": rows, ...every stored day,
   only days with rows}, "ev": [event objects], "lg": [log objects], "cut": false}`; ev / lg are shaped like state `events` / `log`,
   oldest first, at most 500 rows and 80 KB (the newest kept, `cut: true`). A bad day -> 400 `{"error":"bad day"}`.
   Plus (2026-11-16) `"use": {"p": [package], "s": [[index into p, start s, end s], ...]}`: each time an app was in front that
   day, seconds from the day's local midnight, oldest first (pieces <= 10 s apart joined, < 3 s dropped, the home app left out,
   newest 600 kept). From Android's usage events, which the phone keeps ~7-10 days: an older day has `s: []`. No usage access = no `use`.
+  Plus (2026-12-07) `"trk": [[t, lat, lon, acc], ...]` = that day's location points (oldest first, at most 1500: still evenly thinned, `"trkCut": true`),
+  `"tdays": {"yyyy-MM-dd": {"n", "km"}}` (every day with location points, same as `/track?summary=1`) and `"bat": [[t, pct, charging 0/1], ...]`
+  (that day's battery points, at most 400). Missing `trk` = older phone (use state `track` / LAN `/track`). The worker keeps `MAX_LOGDAY` = 160 KB per day (was 100 KB).
 - Relay, same shape as "Device health": parent `POST /c/<id>/logday {"day"}` asks and gets `{"logday": <last stored copy of that day +
   "at"> | null, "asked": <worker ms>, "seen": ms}`; `GET /c/<id>/logday?day=` only reads. While asked (< 2 min, memory, up to 8 days)
   the sync reply has `"logday": "<day>"` (one day per sync); the phone then `PUT /c/<id>/logday` with the answer above (413 over
-  100 KB, 400 bad day), which clears that ask. The worker keeps the last 4 days stored. The page shows the stored copy at once and polls
+  160 KB, 400 bad day), which clears that ask. The worker keeps the last 4 days stored. The page shows the stored copy at once and polls
   `GET` every 3 s (max ~75 s) until `logday.at >= asked`. Not a command: nothing in the queue or the whitelist.
 - Page: day strip counts come from `days`; an old phone / worker (404) falls back to the state's rows kept in localStorage.
 

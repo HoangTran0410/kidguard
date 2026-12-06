@@ -35,10 +35,10 @@ class HistLogicTest {
         assertFalse(HistLogic.validDay(null)); assertTrue(HistLogic.validDay("2023-11-15"))
     }
 
-    @Test fun countsBucketPerDayAndDropOldRows() {
+    @Test fun countsBucketPerDayKeepOldRowsDropFuture() {
         val now = 1_700_000_000_000L; val d = 86_400_000L
         val ts = longArrayOf(now - 100 * d, now - 2 * d, now - 2 * d + 1000, now - 1000, now, now + 10 * d)
         val c = HistLogic.counts(ts, utc, now)
-        assertEquals(mapOf("2023-11-12" to 2, "2023-11-14" to 2), c)
+        assertEquals(mapOf("2023-08-06" to 1, "2023-11-12" to 2, "2023-11-14" to 2), c)   // no age cap: 100 days old stays
     }
 }

@@ -51,7 +51,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && dpOpen) dp
 const dkey = t => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 const hav = (a, b, c, d) => { const R = 6371000, r = Math.PI / 180, dl = (c - a) * r, dn = (d - b) * r, x = Math.sin(dl / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
 const wx = lon => (lon + 180) / 360, wy = lat => { const s = Math.sin(lat * Math.PI / 180); return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); };   // world fraction 0..1
-function allTrack() { const m = new Map(); trk.concat(st.track || []).forEach(p => m.set(p[0], p)); return [...m.values()].sort((a, b) => a[0] - b[0]); }
+function allTrack() { const m = new Map(); trk.concat(st.track || [], hd.pts()).forEach(p => m.set(p[0], p)); return [...m.values()].sort((a, b) => a[0] - b[0]); }
 function stopsOf(pts) {
   const out = []; let c = null;
   for (const p of pts) {
@@ -278,18 +278,22 @@ function histTab(b) {
 
 function whereTab(b) {
   const l = st.location, lan = cur.via === "lan";
-  if (lan && !viewDay && Date.now() - trkLoaded > 60000) {
+  if (lan && !viewDay && !hd.new() && Date.now() - trkLoaded > 60000) {
     trkLoaded = Date.now();
     call(cur, "/track?days=7").then(j => { trk = j.track || []; const f = document.activeElement && document.activeElement.id; if (tab === "where" && $("#body") && !(f && /^f-/.test(f)) && !tl.drag) whereTab($("#body")); }).catch(() => {});
   }
   const all = allTrack(), today = dkey(Date.now()), yest = dkey(Date.now() - 864e5);
+  const nw = hd.new() && !viewDay, T = nw ? hd.T() : null;   // kid app >= 0.9.83: any past day, km badges from the phone's day summary
   const keys = [...new Set([today, yest].concat(all.map(p => dkey(p[0]))))].sort().reverse();
-  if (!trkDay || !keys.includes(trkDay)) trkDay = today;
+  if (!trkDay || !(nw ? trkDay <= today : keys.includes(trkDay))) trkDay = today;
+  if (nw) hd.where(trkDay, () => { if (tab === "where" && $("#body") && !tl.drag) whereTab($("#body")); });
   const pts = all.filter(p => dkey(p[0]) === trkDay);
   let dist = 0; for (let i = 1; i < pts.length; i++) dist += hav(pts[i - 1][1], pts[i - 1][2], pts[i][1], pts[i][2]);
   // km per day under each date in the calendar (owner 2026-11-16), same sum as the day's own "x km"
   const dayM = {}; for (let i = 1; i < all.length; i++) { const k = dkey(all[i][0]); if (k === dkey(all[i - 1][0])) dayM[k] = (dayM[k] || 0) + hav(all[i - 1][1], all[i - 1][2], all[i][1], all[i][2]); }
   const kmL = {}; for (const k in dayM) if (dayM[k] >= 50) kmL[k] = (dayM[k] / 1000).toLocaleString(lang, { maximumFractionDigits: dayM[k] < 10e3 ? 1 : 0 }) + " km";
+  if (nw) for (const k in T.days) if (k < yest && T.days[k].km >= 0.05) kmL[k] = hd.km(T.days[k].km);
+  const oldest = nw ? [...Object.keys(T.days), st.hist.oldest > 0 ? dkey(st.hist.oldest) : today, ...keys].sort()[0] : "";
   const sp = stopsOf(pts), home = pts.length ? pts[0] : null;
   const S = viewDay ? null : ruleSecs(edit);
   // timeline range: today 00:00 -> now, a past day its first -> last point
@@ -299,10 +303,10 @@ function whereTab(b) {
   tl.t0 = isToday ? new Date(yy, mm - 1, dd).getTime() : pts.length ? pts[0][0] : 0;
   tl.t1 = isToday ? Math.max(Date.now(), pts.length ? pts[pts.length - 1][0] : 0) : pts.length ? pts[pts.length - 1][0] : 0;
   tl.t = tl.live || tl.play ? (tl.play ? tl.t : tl.t1) : Math.max(tl.t0, Math.min(tl.t1, tl.t));
-  b.innerHTML = `<div class="g2 w"><div><div class="card"><div class="row" style="margin-bottom:4px"><h2 class="sp" style="margin:0">${ic("map-pin")} ${t("where.h")}</h2><div id="days">${dayBtn("trk", { sel: trkDay, days: keys, labels: kmL, onPick: k => { trkDay = k; mv = null; whereTab(b); } })}</div></div>
+  b.innerHTML = `<div class="g2 w"><div><div class="card"><div class="row" style="margin-bottom:4px"><h2 class="sp" style="margin:0">${ic("map-pin")} ${t("where.h")}</h2><div id="days">${dayBtn("trk", { sel: trkDay, ...(nw ? { min: oldest, max: today } : { days: keys }), labels: kmL, onPick: k => { trkDay = k; mv = null; if (nw) delete T.bad[k]; whereTab(b); } })}</div></div>
     ${pts.length ? `<div class="map" id="map"></div>${scrHtml(pts)}<div class="mute" id="mapInfo" style="margin:6px 0">${ic("pointer")} ${t("where.tap")} · ${dot("on")} ${t("where.start")} · ${dot("bad")} ${t("where.last")}</div>
       <div class="row"><b>${ic("route")} ${(dist / 1000).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</b><span class="mute">· ${t("where.pts", pts.length)} · ${hhmm(pts[0][0])}–${hhmm(pts[pts.length - 1][0])}</span></div>`
-    : emptyBox("map", t("where.noPts", ic("map-pin")))}
+    : nw && T.busy === trkDay ? `<p class="mute">${ic("refresh-cw")} ${t("hd.loadDay")}</p>` : nw && T.bad[trkDay] ? alertBox("warn", "triangle-alert", esc(T.bad[trkDay])) : emptyBox("map", t("where.noPts", ic("map-pin")))}
     <div class="row" style="margin-top:12px;flex-wrap:nowrap"><div class="sp" style="min-width:0">${l ? `<b>${ic("pin")} ${t("where.lastH")}</b><div class="mute">${ic("clock")} ${ago(l.t)} · ${t("acc", "~" + Math.round(l.acc))}</div>` : `<span class="mute">${t("where.noLoc")}</span>`}</div>
       ${l ? `<a class="btn rb" href="https://www.google.com/maps?q=${+l.lat},${+l.lng}" target="_blank" rel="noopener" aria-label="${esc(t("where.gmaps"))}" title="${esc(t("where.gmaps"))}">${ic("external-link")}</a>` : ""}</div>
     <button id="loc2" class="pri act" style="width:100%;margin-top:12px;height:52px">${ic("map-pin")} ${t("where.locNew")}</button>${l ? `<a class="btn" style="width:100%;margin-top:8px;height:48px;display:flex;align-items:center;justify-content:center;gap:6px" href="https://www.google.com/maps/dir/?api=1&destination=${+l.lat},${+l.lng}" target="_blank" rel="noopener">${ic("route")} ${t("where.dir")}</a>` : ""}<p class="mute" style="margin-bottom:0">${ic("refresh-cw")} ${t("where.auto")}</p></div></div>

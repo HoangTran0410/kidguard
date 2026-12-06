@@ -1243,4 +1243,13 @@
     <string name="admin_off_warn">Bố mẹ sẽ nhận được cảnh báo. KidGuard sẽ thôi bảo vệ máy này.</string>
     <string name="ev_pair_remote">Một máy bố mẹ mới vừa ghép từ xa: %1$s (mã + PIN).</string>
     <string name="main_hint_any">Trên máy bố mẹ: quét mã QR này (bằng app KidGuard hoặc camera), rồi nhập PIN của bố mẹ. Cùng Wi-Fi hay khác mạng đều được.\nKhông quét được? Mở trang KidGuard, Thêm máy của con, nhập mã 6 số ở trên.</string>
+    <string name="log_hist_clear">Bố mẹ đã xoá lịch sử cũ hơn %1$d ngày</string>
+    <string name="log_hist_clear_all">Bố mẹ đã xoá toàn bộ lịch sử</string>
+    <string name="log_hist_import">Bố mẹ đã khôi phục lịch sử: thêm %1$d dòng</string>
+    <string name="ev_hist_import">Đã khôi phục lịch sử: thêm %1$d dòng (nhật ký %2$d, sự kiện %3$d, vị trí %4$d, pin %5$d)</string>
+    <string name="log_store_trim">Bộ nhớ gần đầy: đã xoá lịch sử trước %1$s (%2$d MB)</string>
+    <string name="ev_store_trim">Bộ nhớ máy con gần đầy: đã xoá lịch sử trước %1$s (%2$d MB)</string>
+    <string name="ch_histtrim">Cảnh báo bộ nhớ</string>
+    <string name="hist_trim_title">Bộ nhớ gần đầy</string>
+    <string name="hist_trim_text">Đã xoá lịch sử cũ nhất để có chỗ trống.</string>
 </resources>

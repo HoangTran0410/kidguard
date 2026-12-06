@@ -592,14 +592,33 @@ class Store private constructor(private val app: Context) {
         p.edit().putString("cmds", l.joinToString(",")).commit()
     }
 
-    /** Location history, points [t, lat, lon, acc]. */
-    @Synchronized private fun trackAll(): JSONArray = runCatching { JSONArray(p.getString("track", "[]")) }.getOrDefault(JSONArray())
+    /** Location history lives in [HistDb] (table trk, no cap). Here: the newest stored point (for [Track.shouldStore]) and the pre-2026-12-07 prefs copy until it is moved. */
+    @Volatile private var trackLastC: JSONArray? = null
+    @Synchronized private fun trackLast(): JSONArray? {
+        trackLastC?.let { return it }
+        val l = runCatching { JSONArray(p.getString("trackLast", null)) }.getOrNull()
+            ?: runCatching { JSONArray(p.getString("track", "[]")).let { if (it.length() > 0) it.optJSONArray(it.length() - 1) else null } }.getOrNull()
+        trackLastC = l; return l
+    }
+    /** Pre-2026-12-07 prefs arrays ("track", "batLog"): [HistDb] moves them into its tables once, then calls [dropLegacyHist]. */
+    @Synchronized fun legacyArray(key: String): JSONArray? = p.getString(key, null)?.let { runCatching { JSONArray(it) }.getOrNull() }
+    @Synchronized fun dropLegacyHist(key: String) { p.edit().remove(key).apply() }
+    @Synchronized fun seedTrackLast(q: JSONArray?) { if (q != null && p.getString("trackLast", null) == null) { trackLastC = q; p.edit().putString("trackLast", q.toString()).apply() } }
+    /** Last storage-guard trim `{t, mb, from}` and the last import `{t, add:{...}, bad}` (state `hist.trim` / `hist.imp`). */
+    @get:Synchronized @set:Synchronized var histTrim: String
+        get() = p.getString("histTrim", "") ?: ""
+        set(v) { p.edit().putString("histTrim", v).apply() }
+    @get:Synchronized @set:Synchronized var histImp: String
+        get() = p.getString("histImp", "") ?: ""
+        set(v) { p.edit().putString("histImp", v).apply() }
+    @get:Synchronized @set:Synchronized var histTrimNoteAt: Long
+        get() = p.getLong("histTrimNoteAt", 0L)
+        set(v) { p.edit().putLong("histTrimNoteAt", v).apply() }
 
-    /** Adds a point if [Track.shouldStore]; keeps 7 days and at most 2000 points. Returns true if stored. */
     @Volatile private var stillFix: JSONArray? = null   // newest same-spot fix not stored (memory only)
+    /** Adds a point if [Track.shouldStore] (to [HistDb], no age or count cap). Returns true if stored. */
     @Synchronized fun addTrack(t: Long, lat: Double, lon: Double, acc: Int, gapMs: Long = Track.MAX_GAP_MS): Boolean {
-        val a = trackAll()
-        val last = if (a.length() > 0) a.optJSONArray(a.length() - 1) else null
+        val last = trackLast()
         if (!Track.shouldStore(last?.optLong(0), last?.optDouble(1) ?: 0.0, last?.optDouble(2) ?: 0.0, t, lat, lon, gapMs, last?.optInt(3) ?: 0, acc)) {
             if (acc > Track.BAD_ACC_M) return false   // a vague fix is no "still here" either
             stillFix = JSONArray().put(t).put(Math.round(lat * 1e5) / 1e5).put(Math.round(lon * 1e5) / 1e5).put(acc); return false
@@ -607,38 +626,30 @@ class Store private constructor(private val app: Context) {
         // moved away: first the last fix still at the old spot, so the page's "left at" is that time, not up to 10 min early
         val still = stillFix?.takeIf { last != null && it.optLong(0) > last.optLong(0) && Track.moved(last.optDouble(1), last.optDouble(2), last.optInt(3), lat, lon, acc) }
         stillFix = null
-        val keep = JSONArray()
-        val from = maxOf(0, a.length() - (Track.MAX_POINTS - 2))
-        for (i in from until a.length()) { val q = a.optJSONArray(i) ?: continue; if (t - q.optLong(0) <= Track.KEEP_MS) keep.put(q) }
-        if (still != null) keep.put(still)
-        keep.put(JSONArray().put(t).put(Math.round(lat * 1e5) / 1e5).put(Math.round(lon * 1e5) / 1e5).put(acc))
-        p.edit().putString("track", keep.toString()).apply()
+        if (still != null) HistDb.addTrack(app, still.optLong(0), still.optDouble(1), still.optDouble(2), still.optInt(3))
+        val q = JSONArray().put(t).put(Math.round(lat * 1e5) / 1e5).put(Math.round(lon * 1e5) / 1e5).put(acc)
+        HistDb.addTrack(app, t, q.optDouble(1), q.optDouble(2), acc)
+        trackLastC = q; p.edit().putString("trackLast", q.toString()).apply()
         return true
     }
-    @get:Synchronized val lastTrackAt: Long get() = trackAll().let { if (it.length() > 0) it.optJSONArray(it.length() - 1)?.optLong(0) ?: 0 else 0 }
+    @get:Synchronized val lastTrackAt: Long get() = trackLast()?.optLong(0) ?: 0
 
-    /** Points since local midnight [days]-1 days ago: track(1) = today, track(2) = since yesterday's midnight, track(7) = a week. */
-    @Synchronized fun track(days: Int): JSONArray {
-        val from = Usage.midnightAgo((days.coerceIn(1, 7)) - 1)
-        val out = JSONArray(); val a = trackAll()
-        for (i in 0 until a.length()) { val q = a.optJSONArray(i) ?: continue; if (q.optLong(0) >= from) out.put(q) }
-        return out
-    }
+    /** Points since local midnight [days]-1 days ago: track(1) = today, track(2) = since yesterday's midnight (state tail), track(7) = a week. */
+    fun track(days: Int): JSONArray = HistDb.track(app, Usage.midnightAgo((days.coerceIn(1, 7)) - 1), Long.MAX_VALUE, 5000).first
 
-    /** Battery history for the page chart ([BatLog]); the last point is kept in memory so a tick with no change reads no prefs. */
+    /** Battery history for the page chart ([BatLog], rows in [HistDb] table bat); the newest point is kept in memory so a tick with no change reads nothing. */
     @Volatile private var batLast: IntArray? = null   // [pct, charging] of the newest stored point
     @Volatile private var batLastT = 0L
-    @Synchronized private fun batAll(): JSONArray = runCatching { JSONArray(p.getString("batLog", "[]")) }.getOrDefault(JSONArray())
     @Synchronized fun addBat(now: Long, pct: Int, charging: Boolean) {
+        if (pct !in 0..100) return
+        if (batLast == null) HistDb.lastBat(app)?.let { batLast = intArrayOf(it.optInt(1), it.optInt(2)); batLastT = it.optLong(0) }
         val l = batLast
         if (l != null && l[0] == pct && l[1] == (if (charging) 1 else 0) && now - batLastT in 0 until BatLog.HEART_MS) return
-        val a = BatLog.add(batAll(), now, pct, charging)
-        if (a != null) p.edit().putString("batLog", a.toString()).apply()
-        val q = (a ?: batAll()).let { if (it.length() > 0) it.optJSONArray(it.length() - 1) else null } ?: return
-        batLast = intArrayOf(q.optInt(1), q.optInt(2)); batLastT = q.optLong(0)
+        HistDb.addBat(app, now, pct, if (charging) 1 else 0)
+        batLast = intArrayOf(pct, if (charging) 1 else 0); batLastT = now
     }
     /** Points since local midnight [days]-1 days ago (state: 2 = today + yesterday). */
-    @Synchronized fun batLog(days: Int): JSONArray = BatLog.since(batAll(), Usage.midnightAgo(days.coerceIn(1, 7) - 1))
+    fun batLog(days: Int): JSONArray = HistDb.bat(app, Usage.midnightAgo(days.coerceIn(1, 7) - 1), Long.MAX_VALUE, 5000)
 
     @get:Synchronized @set:Synchronized var suspendedByUs: Set<String>
         get() = p.getStringSet("susp", emptySet())!!.toSet()
@@ -950,17 +961,17 @@ class Store private constructor(private val app: Context) {
     fun event(kind: String, id: Int, vararg a: Any) = addEvent(Ev(kind, app.getString(id, *a)))
     fun eventKey(kind: String, key: String, id: Int, vararg a: Any) = addEvent(Ev(kind, app.getString(id, *a), key = key))
 
-    /** Recent events for the parent: commands done, apps paused. Last 50 here (state); all of them 90 days in [HistDb]. */
+    /** Recent events for the parent: commands done, apps paused. Last 50 here (state); all of them, no cap, in [HistDb]. */
     @Synchronized fun log(msg: String, kind: String = "") {
         val a = runCatching { JSONArray(p.getString("log", "[]")) }.getOrDefault(JSONArray())
         a.put(JSONObject().put("t", System.currentTimeMillis()).put("m", msg).apply { if (kind.isNotEmpty()) put("k", kind) })
         val keep = JSONArray(); for (i in maxOf(0, a.length() - 50) until a.length()) keep.put(a.get(i))
         p.edit().putString("log", keep.toString()).apply()
         if (kind == "suspended") dgBump("blocked")
-        HistDb.addLog(app, System.currentTimeMillis(), kind, msg)   // the long history (90 days), written off this thread
+        HistDb.addLog(app, System.currentTimeMillis(), kind, msg)   // the long history (no cap), written off this thread
     }
     /** Release: the prefs copy of the log + events goes too (else a new kghist.db imports them again, see [HistDb]). */
-    @Synchronized fun clearHistory() { p.edit().remove("log").remove("events").apply() }
+    @Synchronized fun clearHistory() { p.edit().remove("log").remove("events").remove("track").remove("batLog").remove("trackLast").remove("histTrim").remove("histImp").apply(); trackLastC = null; batLast = null }
     @Synchronized fun logs(): JSONArray = runCatching { JSONArray(p.getString("log", "[]")) }.getOrDefault(JSONArray())
 
     // Events for the parent (Events.kt): newest last, 50, 7 days.
