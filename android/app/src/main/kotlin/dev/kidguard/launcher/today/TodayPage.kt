@@ -473,7 +473,7 @@ class TodayPage(
 
     private fun files() {
         // both ways: parent -> kid ("in", opens here) and what the kid sent ("out", the parent page downloads it)
-        val l = runCatching { Files.all(act) }.getOrDefault(emptyList()).filter { it.st != FilesLogic.GONE }.sortedByDescending { it.at }
+        val l = runCatching { Files.recent(act, 100) }.getOrDefault(emptyList()).filter { it.st != FilesLogic.GONE }
         val paired = Store.of(act).everPaired
         if (l.isEmpty() && !paired) return
         val c = card()
@@ -517,7 +517,7 @@ class TodayPage(
             val reqs = Store.of(act).requests()
             val waiting = (0 until reqs.length()).mapNotNull { reqs.optJSONObject(it)?.optString("chore") }.toSet()
             val chores = r.chores.count { it.id !in waiting } + KidNotes.todos(m.todo).count { !it.done }
-            val files = runCatching { Files.all(act) }.getOrDefault(emptyList()).count { it.dir == FilesLogic.IN && it.st != FilesLogic.GONE && it.st != FilesLogic.OPENED }
+            val files = Files.unopened(act)
             return Triple(chores, KidNotes.notes(m.notes).size, files)
         }
     }

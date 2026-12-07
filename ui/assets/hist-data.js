@@ -3,15 +3,17 @@
 // and the Location tab's any-day calendar (LAN /track?summary=1 + ?day=, relay logday trk + tdays). One module object (hd): kid apps < 0.9.83 have
 // no state.hist and keep the old 7-day behaviour.
 const hd = {
-  KS: ["log", "ev", "trk", "bat"],
+  KS: ["log", "ev", "trk", "bat", "chat", "file", "shot"],   // every kind (clear); chat / file / shot need kid 0.9.84 (state.hist.b lists what the phone has)
+  EK: ["log", "ev", "trk", "bat", "chat", "file"],           // what a backup holds: rows only, never the photo files (shot)
+  has: k => !!(st && st.hist && st.hist.b && k in st.hist.b),
   f: null,    // card form state (per kid): c = clear kinds, e = export kinds, i = import kinds, days, from, to, fmt, file, head, busy, msg, pct
   td: null,   // Location tab (per kid): { k, days: {day: {n, km}}, pts: {day: [points]}, busy, bad: {day: msg}, at }
   new: () => !!(st && st.hist),
   F() {
-    if (!hd.f || hd.f.k !== cur) { const all = () => ({ log: 1, ev: 1, trk: 1, bat: 1 }); hd.f = { k: cur, c: all(), e: all(), i: {}, days: 90, from: "", to: "", fmt: "json", file: null, head: null, busy: "", msg: "", pct: 0 }; }
+    if (!hd.f || hd.f.k !== cur) { const all = ks => Object.fromEntries(ks.map(k => [k, 1])); hd.f = { k: cur, c: all(hd.KS), e: all(hd.EK), i: {}, days: 90, from: "", to: "", fmt: "json", file: null, head: null, busy: "", msg: "", pct: 0 }; }
     return hd.f;
   },
-  sel: o => hd.KS.filter(k => o[k]),
+  sel: o => hd.KS.filter(k => o[k] && hd.has(k)),
   sum: o => hd.KS.reduce((a, k) => a + (+(o || {})[k] || 0), 0),
   // ---- Location tab ----
   T() { if (!hd.td || hd.td.k !== cur) hd.td = { k: cur, days: {}, pts: {}, busy: "", bad: {}, at: 0 }; return hd.td; },
@@ -43,7 +45,7 @@ const hd = {
   chip() { const H = st.hist; return H ? [fxSize(hd.sum(H.b))] : null; },
   cks(g, only) {
     const f = hd.F();
-    return `<div class="row" style="flex-wrap:wrap;gap:0 14px">${hd.KS.filter(k => !only || only.includes(k)).map(k => `<label style="display:inline-flex;gap:6px;align-items:center;min-height:44px"><input type="checkbox" data-hd="${g}.${k}" ${f[g][k] ? "checked" : ""}> ${t("hd.k." + k)}${g === "i" && f.head ? ` <span class="mute">(${(+f.head.n[k] || 0).toLocaleString(lang)})</span>` : ""}</label>`).join("")}</div>`;
+    return `<div class="row" style="flex-wrap:wrap;gap:0 14px">${hd.KS.filter(k => hd.has(k) && (g !== "e" || hd.EK.includes(k)) && (!only || only.includes(k))).map(k => `<label style="display:inline-flex;gap:6px;align-items:center;min-height:44px"><input type="checkbox" data-hd="${g}.${k}" ${f[g][k] ? "checked" : ""}> ${t("hd.k." + k)}${g === "i" && f.head ? ` <span class="mute">(${(+f.head.n[k] || 0).toLocaleString(lang)})</span>` : ""}</label>`).join("")}</div>`;
   },
   inner() {
     const H = st.hist, f = hd.F(), busy = !!f.busy, dis = busy ? " disabled" : "";
@@ -52,7 +54,7 @@ const hd = {
     const gpx = hd.sel(f.e).join() === "trk";
     return `<p class="mute">${t("hd.p")}</p>
       ${H.warn ? alertBox("warn", "triangle-alert", t("hd.warn", fxSize((H.free || 0) * 1048576)), "margin-bottom:10px") : ""}
-      ${hd.KS.map(k => `<div class="row"><span class="sp">${t("hd.k." + k)}</span><span class="mute">${t("hd.rows", ((H.n || {})[k] || 0).toLocaleString(lang))} · ${fxSize((H.b || {})[k] || 0)}</span></div>`).join("")}
+      ${hd.KS.filter(hd.has).map(k => `<div class="row"><span class="sp">${t("hd.k." + k)}</span><span class="mute">${t("hd.rows", ((H.n || {})[k] || 0).toLocaleString(lang))} · ${fxSize((H.b || {})[k] || 0)}</span></div>`).join("")}
       <p class="mute" style="margin:8px 0 0">${ic("clock")} ${old ? t("hd.oldest", dm(old)) : t("hd.empty")} · ${ic("hard-drive")} ${t("hd.free", fxSize((H.free || 0) * 1048576), fxSize((H.total || 0) * 1048576))}</p>
       ${H.trim ? `<p class="mute" style="margin:6px 0 0">${ic("trash-2")} ${t("hd.trim", dtFull(H.trim.t), H.trim.from, H.trim.mb)}</p>` : ""}
       ${H.imp ? `<p class="mute" style="margin:6px 0 0">${ic("upload")} ${t("hd.imp", dtFull(H.imp.t), hd.sum(H.imp.add).toLocaleString(lang), H.imp.bad || 0)}</p>` : ""}
@@ -62,6 +64,7 @@ const hd = {
       <button type="button" class="bad" data-hda="clear"${dis}>${ic("trash-2")} ${t("hd.clearBtn")}</button>
       <h3 style="margin:18px 0 4px">${ic("download")} ${t("hd.exp")}</h3>
       ${hd.cks("e")}
+      <p class="mute" style="margin:0 0 6px">${t("hd.expNote")}</p>
       <div class="row" style="flex-wrap:wrap"><span>${t("hd.from")}</span>${dayBtn("hdf", { sel: f.from, min: old || "2020-01-01", max: dkey(Date.now()), onPick: k => { f.from = k; hd.paint(); } })}<span>${t("hd.to")}</span>${dayBtn("hdt", { sel: f.to, min: old || "2020-01-01", max: dkey(Date.now()), onPick: k => { f.to = k; hd.paint(); } })}${f.from || f.to ? `<button type="button" class="sm" data-hda="all">${t("hd.all")}</button>` : `<span class="mute">${t("hd.all")}</span>`}</div>
       <div class="row" style="margin-top:8px"><select data-hd="fmt" aria-label="${esc(t("hd.fmt"))}"><option value="json"${gpx && f.fmt === "gpx" ? "" : " selected"}>${t("hd.fmtJson")}</option>${gpx ? `<option value="gpx"${f.fmt === "gpx" ? " selected" : ""}>GPX</option>` : ""}</select>
         <button type="button" class="pri" data-hda="exp"${dis}>${ic("download")} ${t("hd.expBtn")}</button></div>

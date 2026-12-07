@@ -154,7 +154,7 @@ class Api(private val g: Guard) {
             p == "/histexport" -> histExport(r.query)
             p == "/histimport" && r.method == "PUT" -> {
                 val ins = r.input ?: return Res.json("""{"error":"no body"}""", 400)
-                val o = HistDb.importFrom(g, ins, HistLogic.kinds(r.query["kinds"]))
+                val o = HistDb.importFrom(g, ins, HistLogic.kinds(r.query["kinds"], HistLogic.EXPORT_KINDS))
                 Res.json(o.toString(), if (o.has("error") && !o.has("added")) 400 else 200)
             }
             // Nhật ký: one local day of log lines + events from the 90-day history (docs/protocol.md "Log history")
@@ -191,7 +191,7 @@ class Api(private val g: Guard) {
     /** `GET /histexport?from=&to=&kinds=log,ev,trk,bat&fmt=json|gpx`: the backup file, streamed. */
     private fun histExport(q: Map<String, String>): Res {
         val gpx = q["fmt"] == "gpx"
-        val kinds = if (gpx) listOf("trk") else HistLogic.kinds(q["kinds"])
+        val kinds = if (gpx) listOf("trk") else HistLogic.kinds(q["kinds"], HistLogic.EXPORT_KINDS)
         if (kinds.isEmpty()) return Res.json("""{"error":"bad kinds"}""", 400)
         val from = q["from"]?.toLongOrNull()?.coerceAtLeast(0) ?: 0L; val to = q["to"]?.toLongOrNull() ?: Long.MAX_VALUE
         return Res(200, if (gpx) "application/gpx+xml" else "application/json", ByteArray(0),

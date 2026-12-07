@@ -986,41 +986,33 @@ class Store private constructor(private val app: Context) {
         HistDb.addEvent(app, now, o.optString("id"), e.kind, e.text, e.zone)
     }
 
-    // Family chat (ChatLogic): the last 100 messages of the thread parents <-> child, prefs "chat".
+    // Family chat (ChatLogic): the thread parents <-> child lives in HistDb table `chat` (no cap, 2026-12-07); prefs only keep the unread cursors.
     /** release: the thread goes with the other history. */
-    @Synchronized fun clearChat() { p.edit().remove("chat").remove("chatLastP").remove("chatReadAt").apply() }
+    @Synchronized fun clearChat() { if (HistDb.exists(app)) runCatching { HistRows.chatClear(HistDb.raw(app)) }; p.edit().remove("chat").remove("chatLastP").remove("chatReadAt").apply() }
     /** Unread dot of the kid launcher: time of the newest parent message vs the last time ChatActivity was open (two cached prefs, no thread parse). */
     @get:Synchronized val chatUnread: Boolean get() = ChatLogic.unread(p.getLong("chatLastP", 0L), p.getLong("chatReadAt", 0L))
     @Synchronized fun chatMarkRead() { if (chatUnread) p.edit().putLong("chatReadAt", System.currentTimeMillis()).apply() }
     /** Cheap change key for the launcher's render key. */
     @get:Synchronized val chatKey: String get() = "${p.getLong("chatLastP", 0L)}/${p.getLong("chatReadAt", 0L)}"
-    @Synchronized fun chat(): JSONArray = runCatching { JSONArray(p.getString("chat", "[]")) }.getOrDefault(JSONArray())
+    /** The newest [n] messages, oldest first (state `chat` = 30, the kid screen's window). */
+    fun chatTail(n: Int): JSONArray = runCatching { HistRows.chatTail(HistDb.raw(app), n) }.getOrDefault(JSONArray())
+    /** `{chat, more}`: the "older messages" page (see [ChatLogic.page]). */
+    fun chatPage(before: Long, n: Int): JSONObject = runCatching { HistRows.chatPage(HistDb.raw(app), before, n) }.getOrDefault(JSONObject().put("chat", JSONArray()).put("more", false))
+    /** The newest message from [from] ("p" / "k"), null = none. */
+    fun chatLastFrom(from: String): JSONObject? = runCatching { HistRows.chatLastFrom(HistDb.raw(app), from) }.getOrNull()
     /** [from] "p" = a parent (by [who]), "k" = the child. A child message also becomes the event "chat" (parent app push). Returns false for empty text. */
     @Synchronized fun addChat(from: String, who: String, text: String, id: String = randomHex(4), att: JSONObject? = null): Boolean {
-        val t = ChatLogic.clean(text); if (t.isEmpty() && ChatLogic.cleanAtt(att) == null) return false
-        val old = chat()
-        val a = ChatLogic.add(old, from, who, t, System.currentTimeMillis(), id, att)
-        if (a === old) return false
-        val ed = p.edit().putString("chat", a.toString())
-        if (from == "p") ed.putLong("chatLastP", System.currentTimeMillis())
-        ed.apply()
-        if (from == "k") addEvent(Ev("chat", ChatLogic.preview(t, att).replace('\n', ' ').take(ChatLogic.EVENT_TEXT)))
+        val now = System.currentTimeMillis()
+        val e = ChatLogic.entry(from, who, text, now, id, att) ?: return false
+        if (!runCatching { HistRows.chatAdd(HistDb.raw(app), e) }.getOrDefault(false)) return false
+        if (from == "p") p.edit().putLong("chatLastP", now).apply()
+        if (from == "k") addEvent(Ev("chat", ChatLogic.preview(e.optString("text"), att).replace('\n', ' ').take(ChatLogic.EVENT_TEXT)))
         return true
     }
-    /** The file of a chat attachment was deleted: its entry keeps the text, att.st = "gone". */
-    @Synchronized fun chatFileGone(fileId: String) = chatFilesGone(setOf(fileId))
-
     /** Bulk "delete messages" (`chatDel`): these entries go. Returns how many. */
-    @Synchronized fun chatRemove(ids: Set<String>): Int {
-        val old = chat(); val a = ChatLogic.remove(old, ids)
-        if (a !== old) p.edit().putString("chat", a.toString()).apply()
-        return old.length() - a.length()
-    }
-    /** The files of several chat attachments were deleted: one write for all. */
-    @Synchronized fun chatFilesGone(fileIds: Set<String>) {
-        val old = chat(); val a = ChatLogic.markGoneAll(old, fileIds)
-        if (a !== old) p.edit().putString("chat", a.toString()).apply()
-    }
+    fun chatRemove(ids: Set<String>): Int = runCatching { HistRows.chatRemove(HistDb.raw(app), ids) }.getOrDefault(0)
+    /** File ids of the attachments of messages [ids] (what "also delete the files" removes). */
+    fun chatAttIds(ids: Set<String>): List<String> = runCatching { HistRows.chatAttIds(HistDb.raw(app), ids) }.getOrDefault(emptyList())
 
     // Listen history (the parent's "Lịch sử nghe"): one row per finished session {at, dur (s), via "lan" | "relay"}, last [LISTEN_HIST]; state carries the newest 20.
     @Synchronized fun listenHist(): JSONArray = runCatching { JSONArray(p.getString("listenHist", "[]")) }.getOrDefault(JSONArray())

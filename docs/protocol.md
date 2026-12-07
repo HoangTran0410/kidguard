@@ -54,7 +54,7 @@ shape, say so in your report instead of silently diverging.
   "noInstall": false, "noDebug": false,
   "pinShot": true,                 // NEW (default true): 3rd/6th/9th wrong on-device admin PIN / code in a row (>= 2 min apart) ->
                                    //      one front-camera JPEG (long side <= 960 px), told on the PIN dialog; the newest `tamper`
-                                   //      event gets `"shot": "<16 hex>"`. Kept 7 days / 20 on the phone, deleted by release.
+                                   //      event gets `"shot": "<16 hex>"`. No count / age cap since 0.9.84 (kind `shot` in "History storage"); deleted by release.
                                    //      LAN `GET /api/shot/<id>` -> image/jpeg (404 gone); relay: command `shotUp {shot: <id>}` ->
                                    //      the phone posts it on the file channel (fid = id, to = parent, n = 1). Device Owner grants
                                    //      CAMERA; basic mode asks once after a right admin PIN. Not in the Home flavor.
@@ -1423,8 +1423,8 @@ Only volume, brightness, screen timeout and Do Not Disturb; anything else goes t
 - Command `histClear {days: n (0..36500), kinds?: ["log","ev","trk","bat"]}` (code `hz`; worker `CMDS`, `ONCE` (destructive), `SHORT`; NOT PIN-gated, like `chatClear`):
   deletes the rows OLDER than n days (n = 0 deletes everything of those kinds; default kinds = all four). Answers `ok` | `bad days` | `bad kinds`. The child's log gets
   one line (`log_hist_clear`, "Bố mẹ đã xoá lịch sử cũ hơn n ngày"). The page sends a red confirm first.
-- Kind names (the only ones that exist; notifications / SMS / chat / photos keep their own stores and caps, they are NOT in this file): `log` (log lines),
-  `ev` (events), `trk` (location points), `bat` (battery points). `kinds` = comma list on LAN (`kinds=log,trk`), array in commands; default = all four; unknown names -> `bad kinds`.
+- Kind names (since 0.9.84 seven, see the addendum below; SMS has no store, the notification list is kid-local): `log` (log lines),
+  `ev` (events), `trk` (location points), `bat` (battery points), `chat`, `file`, `shot`. `kinds` = comma list on LAN (`kinds=log,trk`), array in commands; default = all seven for `histClear`, the six rows-only ones for export / import; unknown names -> `bad kinds`.
 - Backup file (one versioned JSON, streamed in and out): `{"v":1,"app":"kidguard-hist","kid":"<kid id>","from":ms,"to":ms,"at":ms,"kinds":["log","ev","trk","bat"],
   "n":{"log":rows,"ev":rows,"trk":rows,"bat":rows},"tables":{"log":[{"t","k","m"}],"ev":[{"t","id","kind","text","zone?"}],"trk":[[t,lat,lon,acc]],"bat":[[t,pct,chg 0/1]]}}`.
   The header (`v`, `app`, `kid`, `from`, `to`, `at`, `kinds`, `n`) is written BEFORE `tables` and is a few hundred bytes: the page reads the first 4 KB of a chosen
@@ -1445,6 +1445,22 @@ Only volume, brightness, screen timeout and Do Not Disturb; anything else goes t
   Parent event `{"kind": "histImport", "text": "Đã khôi phục lịch sử: thêm 5230 dòng (nhật ký ..., sự kiện ..., vị trí ..., pin ...)"}` after a merge that added rows.
 - Free space and sizes are only a hint for the page; the phone never refuses a write for space (the guard deletes instead).
 - `release` / unpair: unchanged, `HistDb.wipe` deletes `kghist.db` (and with it all three tables).
+
+### 0.9.84 addendum: chat, files index, photos, notification list (2026-12-07, owner: "check xem còn giới hạn cứng nào có thể bỏ không, optimize cách lưu trữ")
+- Three more kinds, so SEVEN exist: `log, ev, trk, bat` + `chat` (family thread, table `chat`: `t, id (unique), f p|k, w who, x text, ai attachment file id, a attachment JSON or ""`; moved out of prefs `chat`, 100 cap gone),
+  `file` (shared-files index, table `file`: `id, i 0 in|1 out, n, z, t, m, s, l, c chat, u dur`; moved out of prefs `kgfiles` `idx`, 100 entries / 50 outbox cap gone) and `shot` (photo FILES: wrong-PIN `shots/` and remote `snaps/`, file-backed
+  with no table, time = the file's modified time; the 7 days / 20 cap is gone). Both prefs are imported once when `kghist.db` is opened (one transaction each, the pref goes after the rows are in).
+- Same rules as the others: no age / count cap; state `hist.b` / `hist.n` / `oldest` carry the three new keys (a kid < 0.9.84 has only four: the page lists the keys it finds); `histClear {days, kinds}` accepts all seven (default all seven);
+  the storage guard trims whole days over ALL of them: `file` rows go with the day's PRIVATE outbox files (kid -> parent copies in `filesDir/outbox`; their bytes count in `hist.b.file`), photo files of that day go, chat rows go.
+  Public copies are NEVER deleted by the guard or `histClear`: chat attachments in `Pictures/KidGuard` / `Download/KidGuard` and files a parent sent into `Download/KidGuard` are the family's archive (only the index row goes; the chat entry then shows the attachment as `gone`).
+  The kid's own notification list (`notiflog.db`, local only, never in a backup) lost its 60,000-row cap; it keeps the days the kid chose (7 / 30 / 90) and the storage guard trims it with the same day cut.
+- Backup: `EXPORT_KINDS` = `log, ev, trk, bat, chat, file`. `chat` rows are `{id, t, from, who, text, att?}`, `file` rows `{id, dir, name, size, at, st, mime, chat?, dur?}` WITHOUT `loc`; on import a `file` row comes back as `st: "gone"`, no location (the file itself is
+  not in the backup: a JPEG backup would be hundreds of MB). `shot` is never exported / imported: `kinds` containing it -> `bad kinds` (LAN 400, relay `bad kinds`). Import merge keys: `chat` unique on `id`, `file` on `id`. File name `kidguard-history.json` = every exportable kind in the file.
+  Import event text gained `chat` and `files` counts. `GET /api/files` and `GET /chat` page over SQLite (`before`, `n`, `more`); the kid screens show a window of 100 + a "show older" row.
+- Still capped on purpose (not history): transport and quota (LAN 200 MB, relay 50 MB, chunks, `MAX_TEXT` 500, `MAX_NAME`, the 1 GB intake total of a parent's files, state tails 30 / 50), dedupe / retry lists (relay drop ids 12, `cmds` 100, done ring, `RefuseHint` 6), `Support` reports 14 days (diagnostics),
+  remote-listen history 100 (`listenHist`, small, state tail 20: left for a later pass), `Events` prefs tail 50 (state tail only, the rows are in `h`), SMS (no store: read live from the system provider, pages of 50 are transport).
+- Storage: WAL (readers never wait for the writer), `auto_vacuum=incremental`, one index on every time column, fixed-shape rows as columns (a JSON blob only for the optional chat attachment). Measured with sqlite `dbstat` on 20,000 rows (table + indexes): `chat` 108 B/row
+  (33-char text), `file` 164 B/row (73 chars of name + mime + location), `trk` ~32, `bat` ~24, `log` ~32 + text. Chat / file writes run on the caller's thread (SQLite serialises them; a message must be readable at once); log / events / location / battery still use the one writer thread.
 
 ## Log history, the "Nhật ký" tab (after 0.9.14)
 - The phone keeps every log line and event with NO age or row cap (2026-12-07; was 90 days / 30,000 rows; `HistDb.kt`, SQLite `kghist.db`, table `h`, index on `t`;
@@ -1532,7 +1548,7 @@ Code: `Files.kt` (Android), `FilesLogic.kt` (pure: names, caps, listing JSON; `F
 - Names: rejected (400 `bad name`) with any `/` `\`, control char, `.` / `..` or blank; else `<>:"|?*` -> `_`, leading
   dots dropped, spaces collapsed, cut to 120 chars keeping the extension; a clash becomes `a (1).pdf`.
 - Caps: LAN 200 MB a file (413 `too big`, checked from Content-Length before reading), relay 50 MB; 507 `no space`
-  when the phone would keep < 50 MB free; index 100 entries, outbox 50 files (oldest dropped).
+  when the phone would keep < 50 MB free; the index (HistDb table `file`, 0.9.84) has no count cap: neither index rows nor private outbox files are dropped by count (old: 100 entries / 50 outbox files), only by the storage guard or `histClear` ("History storage"). The 1 GB intake total for a parent's non-chat files (`quota`) stays, and counts only files that are not `gone`.
 - parent -> kid lands in the public `Download/KidGuard/` (MediaStore.Downloads on API 29+; on 26-28 the file API
   with `WRITE_EXTERNAL_STORAGE`, `maxSdkVersion` 28, granted by the Device Owner in `Policy.apply`; basic mode without
   that grant falls back to the app's own external `Download/KidGuard`). The kid gets "Bố mẹ gửi: <name>"; the tap goes
@@ -1543,7 +1559,7 @@ Code: `Files.kt` (Android), `FilesLogic.kt` (pure: names, caps, listing JSON; `F
   `filesDir/outbox/<id>` before the activity finishes: no URI permission is kept.
 
 ### LAN (token `X-KG-Token`, `?k=`, or the on-device admin cookie; same check as every `/api` route)
-- `GET /api/files` -> `{"files": [entry…], "maxLan": 209715200, "maxRelay": 10485760}`.
+- `GET /api/files[?before=<at ms>&n=<1..200>]` (0.9.84: pages over HistDb, default newest 100; `before` = `at` of the oldest row already shown) -> `{"files": [entry…], "more": bool, "maxLan": 209715200, "maxRelay": 10485760}`.
 - `PUT /api/files/<url-encoded name>` (body = the file, Content-Length required, streamed to storage by `Http.kt`, never
   buffered) -> `{"file": entry}`; errors `{"error": "bad name|too big|length required|incomplete|no space|failed"}`.
 - `GET /api/files/<id>` -> the bytes, always `application/octet-stream` + `Content-Disposition: attachment` (a kid's
@@ -1836,7 +1852,7 @@ Pairs a watch with a kid by a 6-digit code. Worker routes (relay only, no phone 
 
 ## Family chat (2026-11-17, `guard/ChatLogic.kt`, `Store.chat/addChat`, `ui/ChatActivity.kt`)
 One text thread per child phone, both directions. No new endpoint and no new command: it rides on the existing `message` command and on `state`.
-- State `"chat": [{"id": "a1b2c3d4", "t": <ms>, "from": "p"|"k", "who": "Mẹ", "text": "..."}]`, newest last, the last 30 (the phone keeps the last 100 in prefs `chat`). `from` "p" = a parent, `who` = the parent's name (relay: the `by` the worker stamps; LAN / Telegram: ""), "k" = the child (`who` ""). Text <= 500 chars, control characters dropped.
+- State `"chat": [{"id": "a1b2c3d4", "t": <ms>, "from": "p"|"k", "who": "Mẹ", "text": "..."}]`, newest last, the last 30 (the phone keeps the WHOLE thread, no cap, in HistDb table `chat` since 0.9.84; older pages: `GET /chat?before=&n=` / `chatPull`). `from` "p" = a parent, `who` = the parent's name (relay: the `by` the worker stamps; LAN / Telegram: ""), "k" = the child (`who` ""). Text <= 500 chars, control characters dropped.
 - Parent -> child: `message{text}` (`SHORT`, 10 min on the relay). The phone now also appends it to the thread; an empty text answers `failed: empty`. A re-delivered command is deduped by its id (`markCmd`), so it is not added twice. Not in `ONCE` on purpose (not destructive).
 - Child -> parent: written on the phone only (`ChatActivity`: tile "Nhắn bố mẹ" on the KidGuard screen, "Trả lời" button of a parent message). It also adds the event `{"kind": "chat", "text": <first 120 chars>}`, so the normal event paths carry it: state `events`, relay `pushNew` (FCM `{kind: "ev", ek: "chat"}` with no text), parent app "<kid>: <text>" notification. Telegram does not forward chat (the relay only sends newApp / tamper / SOS / requests).
 - Clear (2026-11-17): command `chatClear` (no fields). Phone: `Store.clearChat()` (thread + unread marks), child log line `log_chat_cleared` ("Bố mẹ đã xoá lịch sử chat"), the "message" notice (id 3) cancelled; answer `ok`. Both sides then see an empty thread (state `chat: []`). Worker: `CMDS`, `ONCE` (destructive: kept until acked, 1 h window) and `SHORT` (10 min). Not PIN-gated (`CmdGate.GATED` unchanged: it cannot take the phone away from the parents, and the page asks with a red confirm first). The child has no way to clear.

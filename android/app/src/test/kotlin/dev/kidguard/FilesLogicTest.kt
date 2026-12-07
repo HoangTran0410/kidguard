@@ -57,10 +57,11 @@ class FilesLogicTest {
         assertEquals(l, FilesLogic.parseIndex(FilesLogic.indexJson(l)))
         assertEquals(emptyList<Entry>(), FilesLogic.parseIndex("junk"))
         assertEquals(1, FilesLogic.parseIndex("""[{"id":"../../x","dir":"in"},{"id":"00000000000000aa","dir":"out"}]""").size)
-        var list = emptyList<Entry>(); val dropped = mutableListOf<Entry>()
-        for (i in 1..60) { val (n, d) = FilesLogic.add(list, e(i, "out", i.toLong())); list = n; dropped += d }
-        assertEquals(FilesLogic.MAX_OUT, list.size)
-        assertEquals((1..10).map { "%016x".format(it) }, dropped.map { it.id })
+        var list = emptyList<Entry>()
+        for (i in 1..260) list = FilesLogic.add(list, e(i, "out", i.toLong()))
+        assertEquals(260, list.size)   // no count cap (2026-12-07)
+        assertEquals(260, FilesLogic.add(list, e(5, "out", 5)).size)   // the same id replaces
+        assertEquals(100, FilesLogic.count(0)); assertEquals(200, FilesLogic.count(999)); assertEquals(7, FilesLogic.count(7))
     }
 
     @Test fun disposition() {
@@ -78,12 +79,8 @@ class FilesLogicTest {
         org.junit.Assert.assertEquals("empty", FilesLogic.intakeError(0, 0, true))
         var l = emptyList<FilesLogic.Entry>()
         val keep = FilesLogic.Entry("00000000000000aa", FilesLogic.OUT, "a", 1, 1, "image/jpeg", FilesLogic.NEW, "", true, 0)
-        l = FilesLogic.add(l, keep).first
-        for (i in 1..FilesLogic.MAX_ENTRIES + 20) {
-            val r = FilesLogic.add(l, FilesLogic.Entry("%016x".format(i + 1000), FilesLogic.OUT, "f$i", 1, 10L + i, "x/y", FilesLogic.NEW))
-            l = r.first
-            org.junit.Assert.assertTrue(r.second.none { it.chat })
-        }
+        l = FilesLogic.add(l, keep)
+        for (i in 1..120) l = FilesLogic.add(l, FilesLogic.Entry("%016x".format(i + 1000), FilesLogic.OUT, "f$i", 1, 10L + i, "x/y", FilesLogic.NEW))
         org.junit.Assert.assertTrue(l.any { it.id == keep.id })   // the oldest entry is still there
         val back = FilesLogic.parseIndex(FilesLogic.indexJson(l)).first { it.id == keep.id }
         org.junit.Assert.assertTrue(back.chat)

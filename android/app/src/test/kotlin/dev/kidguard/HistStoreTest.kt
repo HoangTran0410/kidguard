@@ -60,7 +60,7 @@ class HistStoreTest {
         assertEquals("", HistImport.relayName("kidguard-history.json"))
         assertEquals("trk+ev", HistImport.relayName("kidguard-history.trk+ev.json"))
         assertNull(HistImport.relayName("photo.json")); assertNull(HistImport.relayName("kidguard-history.gpx"))
-        assertEquals("kidguard-history.json", HistImport.relayFile(HistLogic.KINDS))
+        assertEquals("kidguard-history.json", HistImport.relayFile(HistLogic.EXPORT_KINDS))
         assertEquals("kidguard-history.log+trk.json", HistImport.relayFile(listOf("log", "trk")))
     }
 
@@ -83,5 +83,55 @@ class HistStoreTest {
         assertNull(HistImport.ev(JSONObject("""{"t":1700000000000,"text":"hi"}"""), 1_700_000_100_000L))   // no kind
         val e = HistImport.ev(JSONObject("""{"t":1700000000000,"id":"a1","kind":"zoneIn","text":"Home","zone":"z"}"""), 1_700_000_100_000L)!!
         assertEquals("a1", e.id); assertEquals("z", e.zone)
+    }
+
+    @Test fun newKindsAreStatsAndClearKindsButShotsAreNotInABackup() {
+        assertEquals(listOf("log", "ev", "trk", "bat", "chat", "file", "shot"), HistLogic.KINDS)
+        assertEquals(HistLogic.KINDS - "shot", HistLogic.EXPORT_KINDS)
+        assertEquals(listOf("chat", "shot"), HistLogic.kinds("shot,chat"))
+        assertEquals(listOf("chat"), HistLogic.kinds("shot,chat", HistLogic.EXPORT_KINDS))   // a backup never asks for photo files
+        assertEquals(emptyList<String>(), HistLogic.kinds("shot", HistLogic.EXPORT_KINDS))
+        assertEquals("kidguard-history.chat+file.json", HistImport.relayFile(listOf("chat", "file")))
+        assertEquals("chat+file", HistImport.relayName("kidguard-history.chat+file.json"))
+    }
+
+    @Test fun trimCutCountsFilesAndPhotosOfTheSameDay() {
+        // rows: 1 KB a day; photos: 5 KB on day 1 only; the guard needs 4 KB -> day 0 (1 KB) + day 1 (1 KB + 5 KB) = whole days up to the end of day 1
+        val rows = (0 until 100).map { it * d to 1000L }
+        val photos = HistLogic.fileDays(listOf(1 * d + 10 to 2000L, 1 * d + 99 to 3000L))
+        assertEquals(listOf(1 * d to 5000L), photos)
+        val merged = HistLogic.mergeDays(rows, photos)
+        assertEquals(6000L, merged[1].second); assertEquals(100, merged.size)
+        assertEquals(2 * d, HistLogic.trimCut(merged, 4000, now))
+        // a photo-only day (no rows that day) still appears, in order
+        assertEquals(listOf(0L to 10L, 5 * d to 7L, 9 * d to 1L), HistLogic.mergeDays(listOf(9 * d to 1L), listOf(0L to 10L), listOf(5 * d to 7L)))
+        assertEquals(-d to 3L, HistLogic.fileDays(listOf(-5L to 3L)).single())   // before 1970: floorDiv, not truncation
+    }
+
+    @Test fun chatRowsAreRevalidatedForImportAndMigration() {
+        val now = 1_700_000_100_000L; val id = "00000000000000aa"
+        val ok = HistImport.chat(JSONObject("""{"id":"m1","t":1700000000000,"from":"p","who":"Mẹ","text":"hi"}"""), now)!!
+        assertEquals("p", ok.getString("from")); assertEquals("Mẹ", ok.getString("who"))
+        assertNull(HistImport.chat(JSONObject("""{"id":"m2","t":1700000000000,"from":"x","text":"hi"}"""), now))     // bad side
+        assertNull(HistImport.chat(JSONObject("""{"id":"m3","t":1700000000000,"from":"k","text":"  "}"""), now))      // nothing to show
+        assertNull(HistImport.chat(JSONObject("""{"id":"m4","t":0,"from":"k","text":"hi"}"""), now))                   // no time
+        assertNotNull(HistImport.chat(JSONObject("""{"id":"m5","t":1700000000000,"from":"k","text":"","att":{"id":"$id","name":"a.jpg","mime":"image/jpeg","size":5}}"""), now))
+        assertNull(HistImport.chat(JSONObject("""{"id":"m6","t":1700000000000,"from":"k","text":"","att":{"id":"bad"}}"""), now))
+        // migration of the old prefs thread: no cap, order kept, bad rows skipped
+        val a = JSONArray(); for (i in 1..250) a.put(JSONObject().put("id", "i$i").put("t", 1_700_000_000_000L + i).put("from", "k").put("text", "m$i"))
+        a.put(JSONObject().put("id", "bad").put("from", "z"))
+        val m = HistMigrate.chat(a, now)
+        assertEquals(250, m.size); assertEquals("m1", m.first().getString("text")); assertEquals("m250", m.last().getString("text"))
+    }
+
+    @Test fun fileRowsAreRestoredAsGoneWithoutAPhonePath() {
+        val now = 1_700_000_100_000L
+        val j = JSONObject("""{"id":"00000000000000bb","dir":"out","name":"a.pdf","size":10,"at":1700000000000,"st":"new","mime":"application/pdf","loc":"/data/x","chat":true,"dur":9}""")
+        val r = HistImport.file(j, now, true)!!
+        assertEquals(FilesLogic.GONE, r.st); assertEquals("", r.loc); assertTrue(r.chat); assertEquals(9, r.dur)
+        val m = HistImport.file(j, now, false)!!   // migration keeps what the old index held
+        assertEquals("new", m.st); assertEquals("/data/x", m.loc)
+        assertNull(HistImport.file(JSONObject("""{"id":"../x","dir":"out","at":1700000000000}"""), now, true))
+        assertNull(HistImport.file(JSONObject("""{"id":"00000000000000bb","dir":"out","at":0}"""), now, true))
     }
 }

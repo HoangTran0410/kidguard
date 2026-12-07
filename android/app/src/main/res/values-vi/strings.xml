@@ -532,6 +532,7 @@
     <string name="chat_hint">Viết tin nhắn</string>
     <string name="chat_send">Gửi</string>
     <string name="chat_empty">Chưa có tin nhắn. Nhắn cho bố mẹ nhé.</string>
+    <string name="chat_older">Xem tin cũ hơn</string>
     <string name="chat_parent">Bố mẹ</string>
     <string name="chat_reply">Trả lời</string>
     <string name="chat_tile">Nhắn bố mẹ</string>
@@ -703,6 +704,7 @@
     <string name="files_send">Gửi file</string>
     <string name="files_empty_out">Chưa gửi file nào</string>
     <string name="files_empty_in">Bố mẹ chưa gửi file nào</string>
+    <string name="files_older">Xem tệp cũ hơn</string>
     <string name="files_st_new">Đang chờ</string>
     <string name="files_st_fetched">Bố mẹ đã nhận</string>
     <string name="files_st_delivered">Mới</string>
@@ -1246,7 +1248,7 @@
     <string name="log_hist_clear">Bố mẹ đã xoá lịch sử cũ hơn %1$d ngày</string>
     <string name="log_hist_clear_all">Bố mẹ đã xoá toàn bộ lịch sử</string>
     <string name="log_hist_import">Bố mẹ đã khôi phục lịch sử: thêm %1$d dòng</string>
-    <string name="ev_hist_import">Đã khôi phục lịch sử: thêm %1$d dòng (nhật ký %2$d, sự kiện %3$d, vị trí %4$d, pin %5$d)</string>
+    <string name="ev_hist_import">Đã khôi phục lịch sử: thêm %1$d dòng (nhật ký %2$d, sự kiện %3$d, vị trí %4$d, pin %5$d, chat %6$d, tệp %7$d)</string>
     <string name="log_store_trim">Bộ nhớ gần đầy: đã xoá lịch sử trước %1$s (%2$d MB)</string>
     <string name="ev_store_trim">Bộ nhớ máy con gần đầy: đã xoá lịch sử trước %1$s (%2$d MB)</string>
     <string name="ch_histtrim">Cảnh báo bộ nhớ</string>

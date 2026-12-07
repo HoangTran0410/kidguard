@@ -19,17 +19,18 @@ object HistCmd {
         return "ok"
     }
 
-    private fun kindsOf(c: JSONObject): List<String>? {
-        val a = c.optJSONArray("kinds") ?: return HistLogic.KINDS
+    /** [all] = what is allowed (and the default): every kind for a clear, rows-only kinds for a backup (`shot` = photo files is not in one). */
+    private fun kindsOf(c: JSONObject, all: List<String> = HistLogic.KINDS): List<String>? {
+        val a = c.optJSONArray("kinds") ?: return all
         val w = (0 until a.length()).map { a.optString(it) }
-        if (w.isEmpty() || w.any { it !in HistLogic.KINDS }) return null
-        return HistLogic.KINDS.filter { it in w }
+        if (w.isEmpty() || w.any { it !in all }) return null
+        return all.filter { it in w }
     }
 
     fun export(g: Context, c: JSONObject): String {
         val fid = c.optString("fid")
         if (!FilesLogic.isId(fid)) return "bad fid"
-        val kinds = kindsOf(c) ?: return "bad kinds"
+        val kinds = kindsOf(c, HistLogic.EXPORT_KINDS) ?: return "bad kinds"
         val gpx = c.optString("fmt") == "gpx"
         val from = c.optLong("from", 0).coerceAtLeast(0); val to = c.optLong("to", 0).let { if (it <= 0) Long.MAX_VALUE else it }
         val use = if (gpx) listOf("trk") else kinds

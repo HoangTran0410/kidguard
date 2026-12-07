@@ -12,6 +12,7 @@ import android.util.JsonToken
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStream
@@ -41,7 +42,8 @@ object HistDb {
     private const val CH = "histtrim"
     private const val NOTE = 0x4b480001
 
-    private class Helper(val ctx: Context) : SQLiteOpenHelper(ctx, "kghist.db", null, 2) {
+    private class Helper(val ctx: Context) : SQLiteOpenHelper(ctx, "kghist.db", null, 3) {
+        init { setWriteAheadLoggingEnabled(true) }   // readers never wait for the writer; the log is checkpointed by SQLite
         override fun onCreate(d: SQLiteDatabase) {
             // s: 0 = log line (k kind, x message), 1 = event (k kind, x text, z zone id, e event id)
             d.execSQL("CREATE TABLE h (id INTEGER PRIMARY KEY AUTOINCREMENT, s INTEGER NOT NULL, t INTEGER NOT NULL, k TEXT NOT NULL, x TEXT NOT NULL, z TEXT NOT NULL, e TEXT NOT NULL)")
@@ -60,6 +62,8 @@ object HistDb {
             d.execSQL("CREATE TABLE IF NOT EXISTS bat (t INTEGER PRIMARY KEY, p INTEGER NOT NULL, g INTEGER NOT NULL)")
             d.execSQL("DELETE FROM h WHERE id NOT IN (SELECT MIN(id) FROM h GROUP BY s, t, k, e)")
             d.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS h_u ON h(s, t, k, e)")
+            // v3 (2026-12-07): family chat + shared-files index, no cap (were prefs JSON: 100 / 100 + 50 entries)
+            d.execSQL(HistRows.T_CHAT); d.execSQL(HistRows.T_FILE); HistRows.INDEXES.forEach { d.execSQL(it) }
         }
     }
 
@@ -67,6 +71,10 @@ object HistDb {
         put("s", s); put("t", t); put("k", k); put("x", x); put("z", z); put("e", e)
     }
 
+    /** The file exists (release deletes it: code that only CLEARS must not create a new one). */
+    fun exists(ctx: Context): Boolean = ctx.applicationContext.getDatabasePath("kghist.db").exists()
+    /** The open database (opened + migrated on first use: not on the main thread the first time). */
+    fun raw(ctx: Context): SQLiteDatabase = db(ctx)
     @Synchronized private fun db(ctx: Context): SQLiteDatabase = db ?: openDb(ctx.applicationContext).also { db = it }
 
     private fun openDb(app: Context): SQLiteDatabase {
@@ -74,12 +82,12 @@ object HistDb {
         // deleted rows must give their space back (the storage guard needs it): incremental auto-vacuum, switched on once for an older file
         runCatching { if (d.rawQuery("PRAGMA auto_vacuum", null).use { it.moveToFirst() && it.getInt(0) == 2 }.not()) { d.execSQL("PRAGMA auto_vacuum = 2"); d.execSQL("VACUUM") } }
             .onFailure { Log.w("KidGuard", "hist vacuum", it) }
-        runCatching { migrate(d, Store.of(app)) }.onFailure { Log.w("KidGuard", "hist migrate", it) }
+        runCatching { migrate(d, Store.of(app), app) }.onFailure { Log.w("KidGuard", "hist migrate", it) }
         return d
     }
 
     /** The prefs arrays `track` / `batLog` (before 2026-12-07) into the tables, once; the pref goes only after the rows are in. */
-    private fun migrate(d: SQLiteDatabase, st: Store) {
+    private fun migrate(d: SQLiteDatabase, st: Store, app: Context) {
         st.legacyArray("track")?.let { a ->
             d.beginTransaction()
             try {
@@ -96,6 +104,19 @@ object HistDb {
                 d.setTransactionSuccessful()
             } finally { d.endTransaction() }
             st.dropLegacyHist("batLog")
+        }
+        // chat thread (prefs "chat", last 100) and the files index (prefs "kgfiles" idx, <= 100 + 50): one transaction each, the pref goes after the rows are in
+        st.legacyArray("chat")?.let { a ->
+            val now = System.currentTimeMillis()
+            d.beginTransaction()
+            try { HistMigrate.chat(a, now).forEach { HistRows.chatAdd(d, it) }; d.setTransactionSuccessful() } finally { d.endTransaction() }
+            st.dropLegacyHist("chat")
+        }
+        val fp = app.getSharedPreferences("kgfiles", Context.MODE_PRIVATE)
+        fp.getString("idx", null)?.let { idx ->
+            d.beginTransaction()
+            try { FilesLogic.parseIndex(idx).forEach { HistRows.fileUpsert(d, it) }; d.setTransactionSuccessful() } finally { d.endTransaction() }
+            fp.edit().remove("idx").apply()
         }
     }
     private fun trkRow(t: Long, la: Double, lo: Double, acc: Int) = ContentValues().apply { put("t", t); put("a", la); put("o", lo); put("c", acc) }
@@ -227,6 +248,9 @@ object HistDb {
     // ---------------------------------------------------------------- stats, clear, storage guard
 
     private const val H_BYTES = "length(k) + length(x) + length(z) + length(e) + 32"
+    // estimated bytes per row, indexes included (HistLogic.ROW_*); a file row also counts its PRIVATE outbox file (the public copies are not ours to delete)
+    private const val BYTES_CHAT = "(length(x) + length(a) + ${HistLogic.ROW_CHAT})"
+    private const val BYTES_FILE = "(length(n) + length(m) + length(l) + ${HistLogic.ROW_FILE} + CASE WHEN i = 1 AND c = 0 AND l != '' AND l NOT LIKE 'content://%' THEN z ELSE 0 END)"
 
     /** The state's `hist` object (cached 10 min, refreshed on the writer thread, so null for a moment after start); free space is always fresh. */
     fun stats(ctx: Context): JSONObject? {
@@ -253,30 +277,40 @@ object HistDb {
                 c.moveToFirst(); n.put(k, c.getLong(0)); b.put(k, c.getLong(0) * per); if (c.getLong(0) > 0) oldest = minOf(oldest, c.getLong(1))
             }
         }
-        val file = app.getDatabasePath("kghist.db").length()
+        d.rawQuery("SELECT COUNT(*), IFNULL(SUM($BYTES_CHAT), 0), IFNULL(MIN(t), 0) FROM chat", null).use { c ->
+            c.moveToFirst(); n.put("chat", c.getLong(0)); b.put("chat", c.getLong(1)); if (c.getLong(0) > 0) oldest = minOf(oldest, c.getLong(2))
+        }
+        d.rawQuery("SELECT COUNT(*), IFNULL(SUM($BYTES_FILE), 0), IFNULL(MIN(t), 0) FROM file", null).use { c ->
+            c.moveToFirst(); n.put("file", c.getLong(0)); b.put("file", c.getLong(1)); if (c.getLong(0) > 0) oldest = minOf(oldest, c.getLong(2))
+        }
+        HistRows.shotStats(app).let { (sn, sb, so) -> n.put("shot", sn); b.put("shot", sb); if (sn > 0 && so > 0) oldest = minOf(oldest, so) }
+        val file = listOf("", "-wal").sumOf { app.getDatabasePath("kghist.db").path.let { p -> File(p + it).length() } }
         return JSONObject().put("b", b).put("n", n).put("oldest", if (oldest == Long.MAX_VALUE) 0 else oldest).put("db", file)
     }
 
     private fun space(app: Context): Pair<Long, Long> = runCatching { StatFs(app.filesDir.path).let { it.availableBytes to it.totalBytes } }.getOrDefault(Long.MAX_VALUE to Long.MAX_VALUE)
 
-    private fun kindSql(k: String, cut: String): Pair<String, String>? = when (k) {
-        "log" -> "h" to "s = 0 AND t < $cut"
-        "ev" -> "h" to "s = 1 AND t < $cut"
-        "trk" -> "trk" to "t < $cut"
-        "bat" -> "bat" to "t < $cut"
-        else -> null
+    /** Rows / files of kind [k] older than [cut] gone; returns how many rows (photos for `shot`). Unknown kind = 0. */
+    private fun trimKind(app: Context, d: SQLiteDatabase, k: String, cut: Long): Int = when (k) {
+        "log" -> d.delete("h", "s = 0 AND t < ?", arrayOf(cut.toString()))
+        "ev" -> d.delete("h", "s = 1 AND t < ?", arrayOf(cut.toString()))
+        "trk" -> d.delete("trk", "t < ?", arrayOf(cut.toString()))
+        "bat" -> d.delete("bat", "t < ?", arrayOf(cut.toString()))
+        "chat" -> d.delete("chat", "t < ?", arrayOf(cut.toString()))
+        "file" -> HistRows.fileTrim(d, cut)
+        "shot" -> HistRows.shotTrim(app, cut)
+        else -> 0
     }
-
     private fun reclaim(d: SQLiteDatabase) { runCatching { d.rawQuery("PRAGMA incremental_vacuum", null).use { while (it.moveToNext()) { } } } }
 
     /** Parent's `histClear`: rows of [kinds] older than [days] days (0 = all) gone. Waits for the writer thread; returns the rows deleted (-1 = failed). */
     fun clear(ctx: Context, days: Int, kinds: List<String>): Int {
         val app = ctx.applicationContext
-        val cut = if (days <= 0) Long.MAX_VALUE.toString() else (System.currentTimeMillis() - days * HistLogic.DAY_MS).toString()
+        val cut = if (days <= 0) Long.MAX_VALUE else System.currentTimeMillis() - days * HistLogic.DAY_MS
         return runCatching {
             io.submit<Int> {
                 val d = db(app); var n = 0
-                for (k in kinds) kindSql(k, cut)?.let { (tb, w) -> n += d.delete(tb, w, null) }
+                for (k in kinds) n += trimKind(app, d, k, cut)
                 reclaim(d); kmCache = null; statAt = 0; n
             }.get(60, TimeUnit.SECONDS)
         }.getOrElse { Log.w("KidGuard", "hist clear", it); -1 }
@@ -298,11 +332,13 @@ object HistDb {
         val d = db(app); val free0 = free; val target = HistLogic.spaceTarget(total); var cutAll = 0L
         for (i in 0 until 400) {
             val days = ArrayList<Pair<Long, Long>>()
-            d.rawQuery("SELECT d, SUM(b) FROM (SELECT t / 86400000 AS d, $H_BYTES AS b FROM h UNION ALL SELECT t / 86400000, 32 FROM trk UNION ALL SELECT t / 86400000, 24 FROM bat) GROUP BY d ORDER BY d", null)
+            d.rawQuery("SELECT d, SUM(b) FROM (SELECT t / 86400000 AS d, $H_BYTES AS b FROM h UNION ALL SELECT t / 86400000, ${HistLogic.ROW_TRK} FROM trk UNION ALL SELECT t / 86400000, ${HistLogic.ROW_BAT} FROM bat" +
+                " UNION ALL SELECT t / 86400000, $BYTES_CHAT FROM chat UNION ALL SELECT t / 86400000, $BYTES_FILE FROM file) GROUP BY d ORDER BY d", null)
                 .use { c -> while (c.moveToNext()) days += c.getLong(0) * HistLogic.DAY_MS to c.getLong(1) }
-            val cut = HistLogic.trimCut(days, target - free, System.currentTimeMillis())
+            val cut = HistLogic.trimCut(HistLogic.mergeDays(days, HistRows.shotDays(app)), target - free, System.currentTimeMillis())
             if (cut <= 0) break
-            for (k in HistLogic.KINDS) kindSql(k, cut.toString())?.let { (tb, w) -> d.delete(tb, w, null) }
+            for (k in HistLogic.KINDS) trimKind(app, d, k, cut)
+            runCatching { NotifLog.trimBefore(app, cut) }   // the kid's own notification list (own file, local only) goes with the same days
             reclaim(d); cutAll = cut; kmCache = null; statAt = 0
             free = space(app).first
             if (free >= target) break
@@ -310,7 +346,7 @@ object HistDb {
         if (cutAll == 0L) return
         val mb = ((free - free0).coerceAtLeast(0) shr 20).toInt()
         var oldest = cutAll
-        d.rawQuery("SELECT MIN(t) FROM (SELECT MIN(t) AS t FROM h UNION ALL SELECT MIN(t) FROM trk UNION ALL SELECT MIN(t) FROM bat)", null).use { if (it.moveToFirst() && !it.isNull(0)) oldest = it.getLong(0) }
+        d.rawQuery("SELECT MIN(t) FROM (SELECT MIN(t) AS t FROM h UNION ALL SELECT MIN(t) FROM trk UNION ALL SELECT MIN(t) FROM bat UNION ALL SELECT MIN(t) FROM chat UNION ALL SELECT MIN(t) FROM file)", null).use { if (it.moveToFirst() && !it.isNull(0)) oldest = it.getLong(0) }
         val from = HistLogic.dayKey(oldest, TimeZone.getDefault())
         val st = Store.of(app); val now = System.currentTimeMillis()
         st.histTrim = JSONObject().put("t", now).put("mb", mb).put("from", from).toString()
@@ -330,7 +366,8 @@ object HistDb {
     // ---------------------------------------------------------------- backup: export / import
 
     /** Rows and an estimate of the bytes of a backup of [kinds] in [from, to) (so a too big one is refused before it is written). */
-    fun exportSize(ctx: Context, from: Long, to: Long, kinds: List<String>): Pair<Long, Long> {
+    fun exportSize(ctx: Context, from: Long, to: Long, kinds0: List<String>): Pair<Long, Long> {
+        val kinds = kinds0.filter { it in HistLogic.EXPORT_KINDS }
         val d = db(ctx); var rows = 0L; var bytes = 0L
         val a = arrayOf(from.toString(), to.toString())
         for (k in kinds) {
@@ -338,7 +375,9 @@ object HistDb {
                 "log" -> "SELECT COUNT(*), IFNULL(SUM($H_BYTES), 0) FROM h WHERE s = 0 AND t >= ? AND t < ?" to 30
                 "ev" -> "SELECT COUNT(*), IFNULL(SUM($H_BYTES), 0) FROM h WHERE s = 1 AND t >= ? AND t < ?" to 50
                 "trk" -> "SELECT COUNT(*), 0 FROM trk WHERE t >= ? AND t < ?" to 45
-                else -> "SELECT COUNT(*), 0 FROM bat WHERE t >= ? AND t < ?" to 25
+                "bat" -> "SELECT COUNT(*), 0 FROM bat WHERE t >= ? AND t < ?" to 25
+                "chat" -> "SELECT COUNT(*), IFNULL(SUM(length(x) + length(a)), 0) FROM chat WHERE t >= ? AND t < ?" to 70
+                else -> "SELECT COUNT(*), IFNULL(SUM(length(n) + length(m)), 0) FROM file WHERE t >= ? AND t < ?" to 110
             }
             d.rawQuery(sql, a).use { c -> c.moveToFirst(); rows += c.getLong(0); bytes += c.getLong(1) + c.getLong(0) * per }
         }
@@ -350,7 +389,8 @@ object HistDb {
      * "ev":[{t,id,kind,text,zone?}],"trk":[[t,lat,lon,acc]],"bat":[[t,pct,chg]]}}` (header first: the page reads `kinds` / `n` from the first bytes).
      * fmt "gpx": the trk rows, one `<trk>` per local day. Returns the rows written.
      */
-    fun export(ctx: Context, out: OutputStream, from: Long, to: Long, kinds: List<String>, fmt: String, kid: String): Long {
+    fun export(ctx: Context, out: OutputStream, from: Long, to: Long, kinds0: List<String>, fmt: String, kid: String): Long {
+        val kinds = kinds0.filter { it in HistLogic.EXPORT_KINDS }   // photo files (`shot`) are never in a backup file
         val d = db(ctx); val w = out.bufferedWriter(Charsets.UTF_8); var rows = 0L
         val a = arrayOf(from.toString(), to.toString())
         if (fmt == "gpx") {
@@ -380,6 +420,17 @@ object HistDb {
                 else -> "SELECT t, p, g, 0, 0 FROM bat WHERE t >= ? AND t < ? ORDER BY t"
             }
             var i = 0
+            if (k == "chat" || k == "file") {
+                val q = if (k == "chat") "SELECT ${HistRows.CHAT_COLS} FROM chat WHERE t >= ? AND t < ? ORDER BY t, rowid" else "SELECT ${HistRows.FILE_COLS} FROM file WHERE t >= ? AND t < ? ORDER BY t"
+                d.rawQuery(q, a).use { c ->
+                    while (c.moveToNext()) {
+                        if (i++ > 0) w.write(",")
+                        w.write((if (k == "chat") HistRows.chatJson(c) else HistRows.fileEntry(c).toJson(true).apply { remove("loc") }).toString())   // a file row never carries its phone path
+                        rows++
+                    }
+                }
+                w.write("]"); continue
+            }
             d.rawQuery(sql, a).use { c ->
                 while (c.moveToNext()) {
                     if (i++ > 0) w.write(",")
@@ -441,6 +492,8 @@ object HistDb {
                                             "log" -> (x as? JSONObject)?.let { HistImport.log(it, now) }?.let { d.insertWithOnConflict("h", null, row(0, it.t, it.k, it.m, "", ""), SQLiteDatabase.CONFLICT_IGNORE) != -1L }
                                             "ev" -> (x as? JSONObject)?.let { HistImport.ev(it, now) }?.let { d.insertWithOnConflict("h", null, row(1, it.t, it.kind, it.text, it.zone, it.id), SQLiteDatabase.CONFLICT_IGNORE) != -1L }
                                             "trk" -> (x as? JSONArray)?.let { HistImport.trk(it, now) }?.let { d.insertWithOnConflict("trk", null, trkRow(it.t, it.lat, it.lon, it.acc), SQLiteDatabase.CONFLICT_IGNORE) != -1L }
+                                            "chat" -> (x as? JSONObject)?.let { HistImport.chat(it, now) }?.let { HistRows.chatAdd(d, it) }
+                                            "file" -> (x as? JSONObject)?.let { HistImport.file(it, now, true) }?.let { HistRows.fileInsertNew(d, it) }
                                             else -> (x as? JSONArray)?.let { HistImport.bat(it, now) }?.let { d.insertWithOnConflict("bat", null, batRow(it.t, it.pct, it.chg), SQLiteDatabase.CONFLICT_IGNORE) != -1L }
                                         }
                                         if (ok == null) bad++ else if (ok) add++
@@ -463,12 +516,12 @@ object HistDb {
             failed = true   // rows before the error stay (each batch is its own transaction)
         }
         kmCache = null; statAt = 0
-        val total = HistLogic.KINDS.sumOf { added.optInt(it) }
+        val total = HistLogic.EXPORT_KINDS.sumOf { added.optInt(it) }
         val st = Store.of(app)
         st.histImp = JSONObject().put("t", now).put("add", added).put("bad", bad).toString()
         if (total > 0) {
             st.log(R.string.log_hist_import, total)
-            st.event("histImport", R.string.ev_hist_import, total, added.optInt("log"), added.optInt("ev"), added.optInt("trk"), added.optInt("bat"))
+            st.event("histImport", R.string.ev_hist_import, total, added.optInt("log"), added.optInt("ev"), added.optInt("trk"), added.optInt("bat"), added.optInt("chat"), added.optInt("file"))
         }
         guard(app)
         return JSONObject().put("added", added).put("bad", bad).apply { if (failed) put("error", "failed") }

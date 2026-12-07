@@ -548,6 +548,7 @@
     <string name="chat_hint">Write a message</string>
     <string name="chat_send">Send</string>
     <string name="chat_empty">No messages yet. Say hi to your parents.</string>
+    <string name="chat_older">Show older messages</string>
     <string name="chat_parent">Parent</string>
     <string name="chat_reply">Reply</string>
     <string name="chat_tile">Chat</string>
@@ -723,6 +724,7 @@
     <string name="files_send">Send a file</string>
     <string name="files_empty_out">No file sent yet</string>
     <string name="files_empty_in">Nothing from your parents yet</string>
+    <string name="files_older">Show older files</string>
     <string name="files_st_new">Waiting</string>
     <string name="files_st_fetched">Got it</string>
     <string name="files_st_delivered">New</string>
@@ -1269,7 +1271,7 @@
     <string name="log_hist_clear">Your parents deleted history older than %1$d days</string>
     <string name="log_hist_clear_all">Your parents deleted all history</string>
     <string name="log_hist_import">Your parents restored history: %1$d rows added</string>
-    <string name="ev_hist_import">History restored: %1$d rows added (log %2$d, events %3$d, places %4$d, battery %5$d)</string>
+    <string name="ev_hist_import">History restored: %1$d rows added (log %2$d, events %3$d, places %4$d, battery %5$d, chat %6$d, files %7$d)</string>
     <string name="log_store_trim">Storage almost full: history before %1$s deleted (%2$d MB)</string>
     <string name="ev_store_trim">Storage almost full on the phone: history before %1$s deleted (%2$d MB)</string>
     <string name="ch_histtrim">Storage warning</string>

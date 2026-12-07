@@ -54,8 +54,11 @@ object HistLogic {
     const val DAY_TRK = 1500
     const val DAY_BAT = 400
     const val MAX_EXPORT = 45L shl 20     // relay file channel: 50 MB per file
-    const val KINDS_ALL = "log,ev,trk,bat"
-    val KINDS = listOf("log", "ev", "trk", "bat")
+    /** Every kind that exists (stats, clear, storage guard). `shot` = the photo FILES (wrong-PIN `shots/`, remote `snaps/`): file-backed, no table. */
+    val KINDS = listOf("log", "ev", "trk", "bat", "chat", "file", "shot")
+    /** What a backup file can hold: rows only. Photo files are NOT in it (a backup of every JPEG would be hundreds of MB). */
+    val EXPORT_KINDS = listOf("log", "ev", "trk", "bat", "chat", "file")
+    const val KINDS_ALL = "log,ev,trk,bat,chat,file,shot"
 
     /** Free space under which the oldest rows go: max(1 GB, 5 % of the partition). */
     fun spaceLimit(total: Long) = maxOf(GB, total / 20)
@@ -74,12 +77,31 @@ object HistLogic {
         return cut
     }
 
-    /** "log,trk" -> [log, trk] in a fixed order; unknown names dropped; null / blank = all. */
-    fun kinds(s: String?): List<String> {
-        if (s.isNullOrBlank()) return KINDS
+    /** "log,trk" -> [log, trk] in a fixed order; unknown names dropped; null / blank = all of [from] (KINDS, or EXPORT_KINDS for a backup). */
+    fun kinds(s: String?, from: List<String> = KINDS): List<String> {
+        if (s.isNullOrBlank()) return from
         val w = s.split(',', '+', ' ').map { it.trim() }.toSet()
-        return KINDS.filter { it in w }
+        return from.filter { it in w }
     }
+
+    /**
+     * Rows of the same UTC day merged: [a] and [b] are (day start ms, bytes) oldest first, the result too (what the guard feeds [trimCut]
+     * when several tables / the photo folders each report their own days).
+     */
+    fun mergeDays(vararg lists: List<Pair<Long, Long>>): List<Pair<Long, Long>> {
+        val m = java.util.TreeMap<Long, Long>()
+        for (l in lists) for ((d, b) in l) m[d] = (m[d] ?: 0L) + b
+        return m.map { it.key to it.value }
+    }
+
+    /** Files (modified time, bytes) bucketed per UTC day start: (day start, bytes) oldest first. */
+    fun fileDays(files: List<Pair<Long, Long>>): List<Pair<Long, Long>> =
+        mergeDays(files.map { (t, b) -> (Math.floorDiv(t, DAY_MS) * DAY_MS) to b })
+
+    // ---- row size estimates (bytes in the file, indexes included): measured with sqlite3 dbstat on 20k rows, 2026-12-07; fixed part per row ----
+    const val ROW_LOG = 32; const val ROW_TRK = 32; const val ROW_BAT = 24
+    const val ROW_CHAT = 76      // + length(text) + length(att json): 20k rows of 33-char text = 108 B/row (table + 2 indexes)
+    const val ROW_FILE = 92      // + length(name + mime + loc): 20k rows = 164 B/row with a 73-char name + mime + content URI
 
     /** Evenly thinned to at most [max] points, the last one always kept. */
     fun <T> thin(a: List<T>, max: Int): List<T> {
@@ -118,7 +140,7 @@ object HistImport {
 
     /** Relay file name -> the kinds to merge (null = not a history file; empty string = all). */
     fun relayName(name: String): String? = NAME_RE.matchEntire(name)?.groupValues?.get(1)
-    fun relayFile(kinds: List<String>) = if (kinds.size == HistLogic.KINDS.size) "$NAME.json" else "$NAME.${kinds.joinToString("+")}.json"
+    fun relayFile(kinds: List<String>) = if (kinds.size == HistLogic.EXPORT_KINDS.size) "$NAME.json" else "$NAME.${kinds.joinToString("+")}.json"
 
     /** Null = ok, else the error word. */
     fun headerError(app: String?, v: Int): String? = when {
@@ -134,6 +156,19 @@ object HistImport {
     class Trk(val t: Long, val lat: Double, val lon: Double, val acc: Int)
     class Bat(val t: Long, val pct: Int, val chg: Int)
 
+    /** A chat entry `{id, t, from, who, text, att?}` (the thread row, the same shape as the state's `chat`) re-validated; null = not usable. */
+    fun chat(o: org.json.JSONObject, now: Long): org.json.JSONObject? {
+        val id = cut(o.optString("id"), 40); val t = o.optLong("t")
+        return if (okT(t, now)) ChatLogic.entry(o.optString("from"), o.optString("who"), o.optString("text"), t, id, o.optJSONObject("att")) else null
+    }
+    /** A files-index row. [restore] (a backup): the file itself is not here, so it is "gone" and has no location; else (migration) as stored. */
+    fun file(o: org.json.JSONObject, now: Long, restore: Boolean): FilesLogic.Entry? {
+        val e = FilesLogic.Entry.fromJson(o) ?: return null
+        if (!okT(e.at, now) || e.size < 0) return null
+        val c = e.copy(name = cut(e.name, FilesLogic.MAX_NAME), mime = cut(e.mime, 80), st = cut(e.st, 12), dur = e.dur.coerceIn(0, 86_400))
+        return if (restore) c.copy(st = FilesLogic.GONE, loc = "") else c.copy(loc = cut(c.loc, 400))
+    }
+
     fun log(o: org.json.JSONObject, now: Long): Log? = if (okT(o.optLong("t"), now) && o.has("m")) Log(o.optLong("t"), cut(o.optString("k"), 40), cut(o.optString("m"), 2000)) else null
     fun ev(o: org.json.JSONObject, now: Long): Ev? =
         if (okT(o.optLong("t"), now) && o.optString("kind").isNotEmpty()) Ev(o.optLong("t"), cut(o.optString("id"), 40), cut(o.optString("kind"), 40), cut(o.optString("text"), 2000), cut(o.optString("zone"), 80)) else null
@@ -147,4 +182,10 @@ object HistImport {
         val t = a.optLong(0); val p = a.optInt(1, -1)
         return if (okT(t, now) && p in 0..100) Bat(t, p, if (a.optInt(2) != 0) 1 else 0) else null
     }
+}
+
+/** The one-time move of the prefs thread (pure, unit-tested): entries oldest first, bad ones skipped, no cap. */
+object HistMigrate {
+    fun chat(a: org.json.JSONArray, now: Long): List<org.json.JSONObject> =
+        (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { HistImport.chat(it, now) }
 }

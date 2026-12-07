@@ -512,7 +512,7 @@ object Tg {
             "snap", "clip" -> if (!s.baseRules.watch.cam) askWatch(s, chat, lang, c, "camAsk", if (c.name == "snap") "b.camSnap" else "b.camClip")
                 else if (c.name == "snap") snap(g, s, chat, c, lang, now) else clip(g, s, chat, c, lang, now)
             "files" -> {
-                val l = Files.all(g).filter { it.size <= TgLogic.TG_SEND_MAX }.sortedByDescending { it.at }.take(20)
+                val l = Files.recent(g, 200).filter { it.size <= TgLogic.TG_SEND_MAX }.take(20)
                 if (l.isEmpty()) return show(TgLogic.s(lang, "noFiles"), TgLogic.keyboard(listOf(back)))
                 show(TgLogic.s(lang, "files"), TgLogic.keyboard(l.map { listOf(it.name.take(40) to "f:" + it.id) } + listOf(back)))
             }

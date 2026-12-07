@@ -552,7 +552,7 @@ class HomeActivity : Activity() {
         lap("palette")
         val banner = bannerNow(s)
         lap("banner")
-        val files = runCatching { Files.all(this) }.getOrDefault(emptyList()).joinToString(",") { it.id + it.st }
+        val files = Files.rev().toString()
         lap("files")
         // not the minute itself: what it changes (next event, today's schedule states, the date); the clock text is set in place below
         val timeKey = listOf(dv.today, LauncherLogic.nextEvent(r, dv.minute, dv.dow), LauncherLogic.today(r, dv.minute, dv.dow).map { it.state },

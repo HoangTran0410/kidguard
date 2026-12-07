@@ -615,7 +615,7 @@ class Guard : Service() {
             .also { j -> NotifSync.stateJson(this)?.let { j.put("notifs", it) } }
             .put("ring", Ring.state())
             .put("events", store.events())
-            .put("chat", Files.chatView(this, ChatLogic.tail(store.chat())))   // family chat: the last 30 (docs/flows/remote.md §2.15)
+            .put("chat", Files.chatView(this, store.chatTail(ChatLogic.STATE)))   // family chat: the last 30 (docs/flows/remote.md §2.15)
             .put("windDown", GrayFx.state(this, r, windActive))
             .put("update", Update.stateJson(this))
             .put("launcher", runCatching { LauncherSafe.state(this, r, HomeFile.styleId(this), HomeFile.pages(this)) }.getOrDefault(JSONObject()))
