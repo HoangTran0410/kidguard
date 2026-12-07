@@ -80,8 +80,12 @@ journey.mvHtml = (pts, sp, isToday, T) => {
   const cut = T != null && pts.length && T < pts[pts.length - 1][0];
   const p = cut ? pts.filter(q => q[0] <= T) : pts, s = cut ? sp.filter(x => x.start <= T).map(x => ({ ...x, end: Math.min(x.end, T) })) : sp;
   if (cut && p.length && p[p.length - 1][0] < T) p.push([T]);
-  const mv = journey.mv(p, s, isToday && !cut);
-  return `${mv.now ? `<b>${dot("on")} ${t("jr.moving")}</b><span class="mute">·</span>` : ""}<b>${ic("timer")} ${cut ? t("jr.moveTo", fmt(mv.ms), hhmm(T)) : t("jr.moveTot", fmt(mv.ms))}</b><span class="mute">· ${t("jr.moveN", mv.n)}</span>`;
+  const km = a => { let d = 0; for (let i = 1; i < a.length; i++) if (a[i].length > 2) d += hav(a[i - 1][1], a[i - 1][2], a[i][1], a[i][2]); return (d / 1000).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " km"; };
+  const mv = journey.mv(p, s, isToday && !cut), all = cut ? journey.mv(pts, sp, false) : mv;
+  // owner 2026-12-07: "Tính tới 9:20: quãng đường 12,5 km / tổng 50 km, thời gian 1h20 / tổng 2h"; whole day = no "tổng"
+  const li = (icn, k, v, tot) => `<li>${ic(icn)} ${t(k)}: <b>${v}</b>${tot ? `<span class="mute"> / ${t("jr.tot")} ${tot}</span>` : ""}</li>`;
+  return `${mv.now ? `<div><b>${dot("on")} ${t("jr.moving")}</b></div>` : ""}${cut ? `<div class="mute">${t("jr.until", hhmm(T))}</div>` : ""}<ul class="mvl">`
+    + li("route", "jr.dist", km(p), cut && km(pts)) + li("timer", "jr.time", fmt(mv.ms) + ` <span class="mute">· ${t("jr.moveN", mv.n)}</span>`, cut && fmt(all.ms)) + `</ul>`;
 };
 function journey(pts, sp, home, isToday) {
   if (!sp.length) return `<div class="mute">${t("where.noStops")}</div>`;
@@ -308,7 +312,6 @@ function whereTab(b) {
   if (!trkDay || !(nw ? trkDay <= today : keys.includes(trkDay))) trkDay = today;
   if (nw) hd.where(trkDay, () => { if (tab === "where" && $("#body") && !tl.drag) whereTab($("#body")); });
   const pts = all.filter(p => dkey(p[0]) === trkDay);
-  let dist = 0; for (let i = 1; i < pts.length; i++) dist += hav(pts[i - 1][1], pts[i - 1][2], pts[i][1], pts[i][2]);
   // km per day under each date in the calendar (owner 2026-11-16), same sum as the day's own "x km"
   const dayM = {}; for (let i = 1; i < all.length; i++) { const k = dkey(all[i][0]); if (k === dkey(all[i - 1][0])) dayM[k] = (dayM[k] || 0) + hav(all[i - 1][1], all[i - 1][2], all[i][1], all[i][2]); }
   const kmL = {}; for (const k in dayM) if (dayM[k] >= 50) kmL[k] = (dayM[k] / 1000).toLocaleString(lang, { maximumFractionDigits: dayM[k] < 10e3 ? 1 : 0 }) + " km";
@@ -325,7 +328,7 @@ function whereTab(b) {
   tl.t = tl.live || tl.play ? (tl.play ? tl.t : tl.t1) : Math.max(tl.t0, Math.min(tl.t1, tl.t));
   b.innerHTML = `<div class="g2 w"><div><div class="card"><div class="row" style="margin-bottom:4px"><h2 class="sp" style="margin:0">${ic("map-pin")} ${t("where.h")}</h2><div id="days">${dayBtn("trk", { sel: trkDay, ...(nw ? { min: oldest, max: today } : { days: keys }), labels: kmL, onPick: k => { trkDay = k; mv = null; if (nw) delete T.bad[k]; whereTab(b); } })}</div></div>
     ${pts.length ? `<div class="map" id="map"></div>${scrHtml(pts)}<div class="mute" id="mapInfo" style="margin:6px 0">${ic("pointer")} ${t("where.tap")} · ${dot("on")} ${t("where.start")} · ${dot("bad")} ${t("where.last")}</div>
-      <div class="row" id="mvTot" style="margin-bottom:4px">${journey.mvHtml(pts, sp, isToday, tl.live ? null : tl.t)}</div><div class="row"><b>${ic("route")} ${(dist / 1000).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</b><span class="mute">· ${t("where.pts", pts.length)} · ${hhmm(pts[0][0])}–${hhmm(pts[pts.length - 1][0])}</span></div>`
+      <div id="mvTot">${journey.mvHtml(pts, sp, isToday, tl.live ? null : tl.t)}</div>`
     : nw && T.busy === trkDay ? `<p class="mute">${ic("refresh-cw")} ${t("hd.loadDay")}</p>` : nw && T.bad[trkDay] ? alertBox("warn", "triangle-alert", esc(T.bad[trkDay])) : emptyBox("map", t("where.noPts", ic("map-pin")))}
     <div class="row" style="margin-top:12px;flex-wrap:nowrap"><div class="sp" style="min-width:0">${l ? `<b>${ic("pin")} ${t("where.lastH")}</b><div class="mute">${ic("clock")} ${ago(l.t)} · ${t("acc", "~" + Math.round(l.acc))}</div>` : `<span class="mute">${t("where.noLoc")}</span>`}</div>
       ${l ? `<a class="btn rb" href="https://www.google.com/maps?q=${+l.lat},${+l.lng}" target="_blank" rel="noopener" aria-label="${esc(t("where.gmaps"))}" title="${esc(t("where.gmaps"))}">${ic("external-link")}</a>` : ""}</div>
