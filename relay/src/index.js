@@ -729,7 +729,7 @@ export class Kid {
   // "Nhật ký" history, one day: parent POST {day} asks (the next sync reply says "logday": day) and gets the last stored
   // copy of that day; the phone PUTs {day, days, ev, lg, cut} (<= 100 KB). The last KEEP_LOGDAYS days stay stored.
   async rLogday({ req, url, body, now, role, who, token, id }) {
-    const dayOk = d => typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d);
+    const dayOk = d => typeof d === "string" && /^(\d{4}-\d\d-\d\d|stats:\d{4}-\d\d-\d\d:\d{4}-\d\d-\d\d)$/.test(d);   // a day, or "stats:<from>:<to>" (screen-time days, 0.9.85)
     if (req.method === "PUT") {
       if (!isObj(body) || !dayOk(body.day)) return json({ error: "bad day" }, 400);
       if (JSON.stringify(body).length > MAX_LOGDAY) return json({ error: "too big" }, 413);

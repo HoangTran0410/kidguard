@@ -298,6 +298,7 @@ class Relay(private val g: Guard) {
             if (res.optBoolean("device")) runCatching { DeviceInfo.upload(g, base, rid, token) }.onFailure { Log.w("KidGuard", "device", it) }
             res.optJSONObject("call")?.let { c -> runCatching { Call.fromRelay(g, c, base, rid, token) }.onFailure { Log.w("KidGuard", "call", it) } }
             res.optString("logday").takeIf { HistLogic.validDay(it) }?.let { d -> runCatching { HistDb.upload(g, base, rid, token, d) }.onFailure { Log.w("KidGuard", "logday", it) } }
+            res.optString("logday").takeIf { it.startsWith("stats:") }?.let { k -> runCatching { HistDb.uploadStats(g, base, rid, token, k) }.onFailure { Log.w("KidGuard", "logday stats", it) } }
             return acks.length() > 0 || res.has("rules") || res.optBoolean("full").also { if (it) forceSend = true }
         }
     }

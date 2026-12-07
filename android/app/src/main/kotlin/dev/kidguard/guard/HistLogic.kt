@@ -55,10 +55,10 @@ object HistLogic {
     const val DAY_BAT = 400
     const val MAX_EXPORT = 45L shl 20     // relay file channel: 50 MB per file
     /** Every kind that exists (stats, clear, storage guard). `shot` = the photo FILES (wrong-PIN `shots/`, remote `snaps/`): file-backed, no table. */
-    val KINDS = listOf("log", "ev", "trk", "bat", "chat", "file", "shot")
+    val KINDS = listOf("log", "ev", "trk", "bat", "chat", "file", "use", "shot")
     /** What a backup file can hold: rows only. Photo files are NOT in it (a backup of every JPEG would be hundreds of MB). */
-    val EXPORT_KINDS = listOf("log", "ev", "trk", "bat", "chat", "file")
-    const val KINDS_ALL = "log,ev,trk,bat,chat,file,shot"
+    val EXPORT_KINDS = listOf("log", "ev", "trk", "bat", "chat", "file", "use")
+    const val KINDS_ALL = "log,ev,trk,bat,chat,file,use,shot"
 
     /** Free space under which the oldest rows go: max(1 GB, 5 % of the partition). */
     fun spaceLimit(total: Long) = maxOf(GB, total / 20)
@@ -114,6 +114,62 @@ object HistLogic {
     /** `yyyy-MM-ddTHH:mm:ssZ` (UTC). */
     fun isoUtc(t: Long): String = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(java.util.Date(t))
 
+    // ---- screen-time days (kind `use`, 0.9.85): one compact row per finished local day, computed from UsageStats sessions ----
+    const val MAX_STATS_DAYS = 400
+    const val STATS_RELAY_BYTES = 150_000   // the worker keeps <= 160 KB per answer
+    /** One day of use: [ms] total of the counted apps, [apps] pkg -> ms, [h] minutes per local hour (24), [first] / [last] = minutes since midnight of the first start / last end (-1 = no use). */
+    class DayUse(val ms: Long, val apps: Map<String, Long>, val h: IntArray, val first: Int, val last: Int)
+
+    /** Sessions clipped to [from, to) -> [DayUse]; only packages [keep] says yes to count (the kid's own apps, never the protected ones). Hours run from [from], the 24th takes the rest of a 25 h day. */
+    fun dayUse(ses: List<UsageStatsLogic.Ses>, from: Long, to: Long, keep: (String) -> Boolean): DayUse {
+        val apps = HashMap<String, Long>(); val hm = LongArray(24); var f = Long.MAX_VALUE; var l = Long.MIN_VALUE
+        val hour = 3_600_000L
+        for (s in ses) {
+            if (!keep(s.pkg)) continue
+            val a = maxOf(s.start, from); val b = minOf(s.end, to)
+            if (b <= a) continue
+            apps[s.pkg] = (apps[s.pkg] ?: 0L) + (b - a)
+            f = minOf(f, a); l = maxOf(l, b)
+            var t = a
+            while (t < b) {
+                val i = ((t - from) / hour).toInt().coerceIn(0, 23)
+                val e = if (i == 23) b else minOf(b, from + (i + 1) * hour)
+                hm[i] += e - t; t = e
+            }
+        }
+        val h = IntArray(24) { ((hm[it] + 30_000) / 60_000).toInt().coerceIn(0, 60) }
+        return DayUse(apps.values.sum(), apps, h, if (f == Long.MAX_VALUE) -1 else ((f - from) / 60_000).toInt(), if (l == Long.MIN_VALUE) -1 else ((l - from) / 60_000).toInt())
+    }
+
+    /** Counters of one day from the log: `blk` = lock lines (log kind `suspended`), `req` = "asked for more time" (`more`), `reqOk` = parent said yes (`answer_yes`, written since 0.9.85). */
+    const val K_BLK = "suspended"; const val K_REQ = "more"; const val K_REQ_OK = "answer_yes"
+    class Cnt { var blk = 0; var req = 0; var reqOk = 0 }
+    fun countKinds(rows: Sequence<Pair<Long, String>>, tz: TimeZone): Map<String, Cnt> {
+        val out = java.util.TreeMap<String, Cnt>()
+        for ((t, k) in rows) {
+            val c = when (k) { K_BLK -> 1; K_REQ -> 2; K_REQ_OK -> 3; else -> 0 }
+            if (c == 0) continue
+            val x = out.getOrPut(dayKey(t, tz)) { Cnt() }
+            when (c) { 1 -> x.blk++; 2 -> x.req++; else -> x.reqOk++ }
+        }
+        return out
+    }
+
+    /** Battery of one day: [chg] minutes charging (a point with charging on counts until the next one, at most [BatLog.GAP_MS]), [low] times it fell to <= 15 %, [min] lowest percent. */
+    class BatDay(var chg: Int = 0, var low: Int = 0, var min: Int = 100)
+    fun batDays(rows: Sequence<Triple<Long, Int, Int>>, tz: TimeZone): Map<String, BatDay> {
+        val out = java.util.TreeMap<String, BatDay>()
+        var pt = 0L; var pp = -1; var pg = 0; var pk = ""
+        for ((t, p, g) in rows) {
+            val k = dayKey(t, tz); val d = out.getOrPut(k) { BatDay() }
+            if (pp >= 0 && pg == 1 && t > pt) out.getOrPut(pk) { BatDay() }.let { it.chg += (minOf(t - pt, BatLog.GAP_MS) / 60_000).toInt() }
+            if (p <= 15 && (pp < 0 || pp > 15)) d.low++
+            if (p < d.min) d.min = p
+            pt = t; pp = p; pg = g; pk = k
+        }
+        return out
+    }
+
     /** Points per local day and km (hops faster than 5 km/min are GPS jumps and skipped; a hop across midnight counts for neither day). */
     class DayKm(private val tz: TimeZone) {
         val n = java.util.TreeMap<String, Int>(); val km = java.util.TreeMap<String, Double>()
@@ -155,6 +211,7 @@ object HistImport {
     class Ev(val t: Long, val id: String, val kind: String, val text: String, val zone: String)
     class Trk(val t: Long, val lat: Double, val lon: Double, val acc: Int)
     class Bat(val t: Long, val pct: Int, val chg: Int)
+    class Use(val d: String, val j: String)
 
     /** A chat entry `{id, t, from, who, text, att?}` (the thread row, the same shape as the state's `chat`) re-validated; null = not usable. */
     fun chat(o: org.json.JSONObject, now: Long): org.json.JSONObject? {
@@ -181,6 +238,22 @@ object HistImport {
         if (a.length() < 2) return null
         val t = a.optLong(0); val p = a.optInt(1, -1)
         return if (okT(t, now) && p in 0..100) Bat(t, p, if (a.optInt(2) != 0) 1 else 0) else null
+    }
+    /** A screen-time day `{d, ms, apps, h, first, last}` re-validated and re-emitted compact; null = not usable (bad day, future day, wrong shape). */
+    fun use(o: org.json.JSONObject, now: Long): Use? {
+        val d = o.optString("d")
+        val r = HistLogic.dayRange(d, java.util.TimeZone.getDefault()) ?: return null
+        if (r.first > now + HistLogic.DAY_MS) return null
+        val h = o.optJSONArray("h") ?: return null
+        if (h.length() != 24) return null
+        val ap = org.json.JSONObject(); val src = o.optJSONObject("apps") ?: org.json.JSONObject()
+        var n = 0
+        for (k in src.keys()) { val v = src.optLong(k); if (v > 0 && n++ < 300) ap.put(cut(k, 120), v.coerceAtMost(HistLogic.DAY_MS)) }
+        val hh = org.json.JSONArray(); for (i in 0 until 24) hh.put(h.optInt(i).coerceIn(0, 60))
+        val j = org.json.JSONObject().put("ms", o.optLong("ms").coerceIn(0, HistLogic.DAY_MS)).put("apps", ap).put("h", hh)
+            .put("first", if (o.isNull("first")) org.json.JSONObject.NULL else o.optInt("first").coerceIn(0, 1500))
+            .put("last", if (o.isNull("last")) org.json.JSONObject.NULL else o.optInt("last").coerceIn(0, 1500))
+        return Use(d, j.toString())
     }
 }
 

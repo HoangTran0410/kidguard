@@ -393,6 +393,7 @@ class Guard : Service() {
             else if (now >= at) { store.recoverAt = 0; store.openPairing(); store.log(R.string.log_recover_open) }
         } }
         opt("history") { if (now - store.historyAt > 3_600_000) store.saveHistory(history(now, apps.keys, prot, apps), now) }
+        opt("histUse") { HistDb.useTick(this, now, apps.keys, prot) }   // yesterday's screen time into kghist.db (kind `use`), once a day
         opt("update") { Update.maybe(this, r, now) }
         opt("uiPack") { UiServe.hub(this).let { h -> if (r.autoUpdate && now - h.lastCheck > 6 * 3_600_000L) h.checkAsync(0) } }   // the page (UI pack): ETag check, a few hundred bytes when nothing changed
         opt("bankList") { BankList.maybe(this, now) }
@@ -847,6 +848,7 @@ class Guard : Service() {
                 }
             }
             if (req != null) store.dgBump("answered")
+            if (req != null && c.optBoolean("ok")) store.log(R.string.log_answer_yes)   // history `reqOk` (HistLogic.K_REQ_OK)
             if (req != null) "ok" else "no such request"
         }
         "sosAck" -> if (store.ackSos(c.optString("sos").ifBlank { "all" }) > 0) { notifyChild(getString(R.string.notif_sos_seen), 9); "ok" } else "no such sos"   // A3.3: the child hears "seen"   // not "id": the relay fills that in

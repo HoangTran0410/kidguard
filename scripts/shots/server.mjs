@@ -161,6 +161,22 @@ function serve(name) {
         const ses = []; for (let i = 0, t = 27000; t < 58800 && apps.length; i++) { const d = 60 + (i * 397) % 1500; ses.push([i % apps.length, t, t + d]); t += d + 120 + (i * 211) % 900; }
         return json({ day, days: { [day]: (s.events || []).length + (s.log || []).length }, cut: false, ev: (s.events || []).slice().reverse(), lg: (s.log || []).slice().reverse(), use: { p: apps, s: ses } });
       }
+      if (a === "/stats") {   // kid >= 0.9.85: per-day stats, made up from the date (every 9th day has no data)
+        if (name !== "bin") return json({ error: "nf" }, 404);
+        const days = [], pk = (st().apps || []).map(x => x.pkg).slice(0, 6);
+        for (let d = new Date(u.searchParams.get("from") + "T12:00:00"); d <= new Date(u.searchParams.get("to") + "T12:00:00") && d.getTime() < NOW; d.setDate(d.getDate() + 1)) {
+          const i = Math.round(d.getTime() / U.d), wk = (d.getDay() + 6) % 7 >= 5; if (i % 9 === 0) continue;
+          const h = Array.from({ length: 24 }, (_, x) => x < 7 ? 0 : x === 7 ? 12 : x < 14 ? (wk ? 18 : 3) + (i * x) % 7 : x < 17 ? 8 + (i + x) % 9 : x < 20 ? 14 + (i * x) % 11 : x < 22 ? 12 + (i % 5) * 4 : x === 22 ? (i % 3 ? 6 : 0) + (i % 4) * 3 : 0);
+          const ms = h.reduce((a, b) => a + b, 0) * 6e4, apps = {}; pk.forEach((p, j) => { apps[p] = Math.round(ms / [2.2, 4, 6, 9, 14, 30][j]); });
+          days.push({ d: d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"), ms, apps, h, first: 420 + (i % 5) * 12, last: 1230 + (i % 6) * 10, blk: i % 4 === 0 ? 0 : (i * 7) % 9, req: i % 3, reqOk: i % 3 === 2 ? 1 : 0, bat: { chg: 60 + (i % 5) * 20, low: i % 7 === 0 ? 1 : 0, min: 9 + (i % 6) * 4 } });
+        }
+        return json({ days });
+      }
+      if (a === "/track" && u.searchParams.get("from")) {   // range (kid >= 0.9.83): today's walk copied back day by day, every 6th day empty, small shifts
+        const f = +u.searchParams.get("from"), to = +u.searchParams.get("to"), out = [];
+        for (let i = 0; i < 70; i++) { if (i % 6 === 5) continue; const sh = -i * U.d, j = i % 4 * 0.0004; for (const p of trackOf()) { const t = p[0] + sh + (i % 3) * 20 * U.m; if (name === "bin" && t >= f && t < to) out.push([t, +(p[1] + (i % 5 ? 0 : j)).toFixed(5), p[2], p[3]]); } }
+        return json({ track: out.sort((x, y) => x[0] - y[0]) });
+      }
       if (a === "/track") return json({ track: name === "bin" ? trackOf() : [] });
       if (a === "/device") return json(resolve(readFix("device")));
       if (a === "/files") return json(resolve(readFix("files")));

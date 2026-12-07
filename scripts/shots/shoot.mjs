@@ -24,7 +24,7 @@ const AUDIT = process.argv.includes("--audit");
 // then a shot <name>-<fault>.png and a report of what the parent sees (toast, error lines) and what breaks
 const FAULTS = process.argv.includes("--faults") ? ["down", "e500", "slow"] : [];
 const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const PORTS = { bin: 8771, mia: 8772, tom: 8773 };
+const PB = +process.env.SHOT_PORT || 8771, PORTS = { bin: PB, mia: PB + 1, tom: PB + 2 };   // SHOT_PORT=N when 8771 is taken
 // --cdp <port>: attach to a browser that is already running (Android WebView via adb forward, see README) instead of
 // starting desktop Chrome; the page keeps the device's own size
 const EXT = +arg("cdp", 0);
@@ -85,6 +85,9 @@ const SHOTS = [
   { name: "files", js: `goTab("files")`, ready: `document.querySelector("#fxOut .app, #fxOut .li, #fxOut > *")`, settle: 600 },
   { name: "seen", js: `edit.watch = { notif: { on: true, kw: false, apps: "except", list: [] }, words: ["chết", "ma tuý"], cam: true, sms: true }; seenFeedL = { k: cur, items: [{ id: 1, t: Date.now() - 600000, pkg: "com.zing.zalo", app: "Zalo", title: "Bin", text: "tối nay đi đâu không", hit: "" }, { id: 2, t: Date.now() - 60000, pkg: "com.facebook.orca", app: "Messenger", title: "Nam", text: "mình chán quá muốn chết", hit: "chết" }] }; goTab("seen")`, ready: `document.querySelector("#seenWords")`, settle: 600 },
   { name: "start", js: `$("#app").innerHTML = head("KidGuard").replace("</h1>", '</h1><a class="rb btn" href="/">' + ic("house") + "</a>") + anyCard() + startCard(true); anyWire(); const o = document.querySelector(".ownr"); if (o) o.open = true`, ready: `document.querySelector(".start")`, settle: 300 },
+  { name: "rep", full: 1, js: `st.version = "0.9.90"; goTab("rep")`, ready: `document.querySelector(".sxh button")`, settle: 600 },
+  { name: "rep-pick", full: 1, js: `st.version = "0.9.90"; goTab("rep"); setTimeout(() => { document.querySelector('.sxh button[data-i="2,21"]').click(); document.querySelector('[data-sx=use]').click(); }, 700)`, ready: `document.querySelector("#sxl-map")`, settle: 1200 },
+  { name: "rep-month", full: 1, js: `st.version = "0.9.90"; goTab("rep"); setTimeout(() => document.querySelector("[data-sxm=m]").click(), 600)`, ready: `document.querySelector("[data-sxm=m].on") && document.querySelector(".sxh button")`, settle: 900 },
   { name: "log", js: `goTab("log")`, ready: `document.querySelector(".lgr, #tab .empty")`, settle: 600 },
   { name: "log-use", js: `goTab("apps"); setTimeout(() => document.querySelector("#apUse").click(), 300)`, ready: `document.querySelector(".lgr .ic")`, settle: 600 },
   { name: "log-use-app", js: `goTab("apps"); setTimeout(() => document.querySelector("#apUse").click(), 300); setTimeout(() => document.querySelectorAll(".lgr.use")[2].click(), 1200)`, ready: `document.querySelector(".lgr.use.dim")`, settle: 400 },
@@ -93,6 +96,8 @@ const SHOTS = [
   // regression (owner 2026-11-16): the "waiting for the phone" chip squeezed the name column until the status line wrapped to 4 lines
   { name: "head-pending", js: `goTab("home"); setInterval(() => { pendingRules = { rev: ((st.rules && st.rules.rev) || 0) + 1e9 }; pendSince = pendSince || Date.now() - 120000; paintSave(); }, 200)`, ready: `document.querySelector("#saveChip .tag")`, settle: 300 },
   // replay controls (2026-11-23): "next" from the start of the day steps to the first point, speed chip cycles
+  { name: "where-pl", js: `st.hist = { oldest: Date.now() - 60 * 864e5, b: {} }; goTab("where"); setTimeout(() => { const c = document.querySelector("#plc"); if (c) c.scrollIntoView(); }, 1500)`, ready: `document.querySelector("#plc [data-plp]")`, settle: 600 },
+  { name: "where-pl-m", js: `st.hist = { oldest: Date.now() - 60 * 864e5, b: {} }; goTab("where"); setTimeout(() => { const m = document.querySelector("#plc [data-plm=m]"); if (m) m.click(); }, 1500)`, ready: `document.querySelector("#plc [data-plm=m][aria-selected=true]") && document.querySelector("#plc [data-plp]")`, settle: 800 },
   { name: "where-step", js: `goTab("where"); setTimeout(() => { scrSet(0); $("#scNext").click(); $("#scNext").click(); $("#scSpd").click(); }, 800)`, ready: `document.querySelector("#scL b") && $("#scSpd").textContent === "2×"`, settle: 600 },
   { name: "where-cal", js: `goTab("where"); setTimeout(() => document.querySelector("[data-dp=trk]").click(), 600)`, ready: `document.querySelector("#dpPop .dpg button")`, settle: 400 },
   { name: "log-cal", js: `goTab("log"); setTimeout(() => document.querySelector("[data-dp=log]").click(), 400)`, ready: `document.querySelector("#dpPop .dpg button")`, settle: 400 },

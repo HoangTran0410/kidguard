@@ -1462,6 +1462,21 @@ Only volume, brightness, screen timeout and Do Not Disturb; anything else goes t
 - Storage: WAL (readers never wait for the writer), `auto_vacuum=incremental`, one index on every time column, fixed-shape rows as columns (a JSON blob only for the optional chat attachment). Measured with sqlite `dbstat` on 20,000 rows (table + indexes): `chat` 108 B/row
   (33-char text), `file` 164 B/row (73 chars of name + mime + location), `trk` ~32, `bat` ~24, `log` ~32 + text. Chat / file writes run on the caller's thread (SQLite serialises them; a message must be readable at once); log / events / location / battery still use the one writer thread.
 
+### 0.9.85 addendum: screen-time days, kind `use`, `GET /api/stats` (2026-12-08, owner: "lưu thống kê mãi mãi")
+- Kind `use` (table `use`: `d` yyyy-MM-dd local day PRIMARY KEY, `j` compact JSON): one row per FINISHED local day, `{"ms": total ms of the kid's countable apps (not the protected ones, like state `history`),
+  "apps": {pkg: ms} (only > 0, biggest first), "h": [24 ints: minutes used in each local hour], "first": minutes since midnight of the first start | null, "last": minutes since midnight of the last end | null}`,
+  from `Usage.sessions` (HistDb `useTick`, Guard tick `histUse`, 15 min check, once a day after midnight; the first run backfills 30 days back, whatever UsageStats still has - Android keeps ~7-10).
+  Idempotent (replace per day); a day with no use is not stored; no usage access = nothing stored and retried. Today is never a row: computed live. Pref `useDone` = last stored day.
+- Same rules as the other kinds: in `hist.b` / `hist.n`, `histClear {days, kinds}` (`kinds` default now includes `use`; older than n days by day key), backup `EXPORT_KINDS` (rows `{"d", "ms", "apps", "h", "first", "last"}`, merge unique on `d`, existing wins).
+  The storage guard does NOT trim `use` (about 300 B a day).
+- Endpoint LAN / Tailscale `GET /api/stats?from=yyyy-MM-dd&to=yyyy-MM-dd` (to default today; <= 400 days, else `400 {"error":"bad range"}`) ->
+  `{"days": [{"d": "2026-12-07", "ms": 9000000, "apps": {"com.x": 6000000}, "h": [0,..24 ints..], "first": 450, "last": 1290, "blk": 3, "req": 1, "reqOk": 1, "bat": {"chg": 95, "low": 1, "min": 12}}]}`
+  oldest first, only days with any data (use, lock lines, requests or battery points). `blk` = log lines of kind `suspended` ("Locked: ..."), `req` = kind `more` ("Asked for more time", every request kind),
+  `reqOk` = kind `answer_yes` (parent said yes; written since 0.9.85, so older days say 0). `bat` (omitted without points): `chg` minutes charging (a charging point counts until the next, at most 90 min),
+  `low` times it fell to <= 15 %, `min` lowest %. SQL by day range, today live. Missing route = kid < 0.9.85 (NEED).
+- Relay (no `/stats` route, like `/track`): the `logday` channel with the key `stats:<from>:<to>` instead of a day: parent `POST /c/<id>/logday {"day": "stats:2026-01-01:2026-12-08"}`, poll `GET /c/<id>/logday?day=stats:...`
+  until `logday.at >= asked`; the phone PUTs `{"day": key, "days": [...same as LAN...]}` (over ~150 KB the per-day `apps` are cut to the top 5). The worker's `dayOk` accepts both shapes (an old worker answers 400 `bad day`).
+
 ## Log history, the "Nhật ký" tab (after 0.9.14)
 - The phone keeps every log line and event with NO age or row cap (2026-12-07; was 90 days / 30,000 rows; `HistDb.kt`, SQLite `kghist.db`, table `h`, index on `t`;
   pure part `HistLogic.kt`); only the storage guard below deletes old rows. The 50 + 50 rows already in prefs are imported once when the

@@ -151,6 +151,10 @@ class Api(private val g: Guard) {
                 runCatching { Acc.input(JSONObject(r.text)) }.getOrDefault("bad input")).toString())
             p == "/device" -> Res.json(DeviceInfo.get(g, if (r.query["fresh"] == "1") DeviceLogic.FRESH_MS else DeviceLogic.TTL_MS).toString())   // "Máy" view, cached 60 s
             p == "/track" -> trackRes(r.query)
+            p == "/stats" -> {   // screen time per day (kind `use`) + blocks / requests / battery, docs/protocol.md "Stats days"
+                val today = HistLogic.dayKey(System.currentTimeMillis(), java.util.TimeZone.getDefault())
+                HistDb.statsRange(g, r.query["from"] ?: "", r.query["to"] ?: today)?.let { Res.json(it.toString()) } ?: Res.json("""{"error":"bad range"}""", 400)
+            }
             p == "/histexport" -> histExport(r.query)
             p == "/histimport" && r.method == "PUT" -> {
                 val ins = r.input ?: return Res.json("""{"error":"no body"}""", 400)

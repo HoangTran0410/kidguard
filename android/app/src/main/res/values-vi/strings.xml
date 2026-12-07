@@ -522,6 +522,7 @@
     <string name="more_body">Chọn số phút muốn xin bố mẹ.</string>
     <string name="more_body_chores">Làm việc nhà để xin thêm giờ, hoặc tự chọn số phút. Bố mẹ sẽ quyết định.</string>
     <string name="log_more">Con xin thêm giờ</string>
+    <string name="log_answer_yes">Bố mẹ đã đồng ý yêu cầu của con</string>
     <string name="more_sent">Đã gửi cho bố mẹ</string>
     <string name="more_sent_body">Bạn sẽ nhận thông báo khi bố mẹ trả lời.</string>
     <string name="msg_title">Bố mẹ nhắn</string>

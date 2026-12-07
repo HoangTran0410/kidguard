@@ -256,6 +256,7 @@ document.addEventListener("change", confirmGate, true);
 // ui = element ids (a card id disables the whole card) shown disabled with the note + "Update the kid's phone".
 // New relay command or rule key ⇒ add it here: scripts/check-need.mjs fails otherwise (CI + build.sh).
 const NEED = [
+  { v: "0.9.85" },   // GET /api/stats + relay logday "stats:<from>:<to>" (screen-time days, kind `use`): kidOld("0.9.85") = no multi-day stats
   { v: "0.9.83", cmd: ["histClear", "histExport"], ui: ["s-hist"] },
   { v: "0.9.82", rule: ["urgentOpen"], ui: ["f-urg"] },
   { v: "0.9.80", rule: ["ttLock", "cells", "sig", "tt"] },

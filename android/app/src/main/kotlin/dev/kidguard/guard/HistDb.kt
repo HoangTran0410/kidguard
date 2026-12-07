@@ -42,7 +42,7 @@ object HistDb {
     private const val CH = "histtrim"
     private const val NOTE = 0x4b480001
 
-    private class Helper(val ctx: Context) : SQLiteOpenHelper(ctx, "kghist.db", null, 3) {
+    private class Helper(val ctx: Context) : SQLiteOpenHelper(ctx, "kghist.db", null, 4) {
         init { setWriteAheadLoggingEnabled(true) }   // readers never wait for the writer; the log is checkpointed by SQLite
         override fun onCreate(d: SQLiteDatabase) {
             // s: 0 = log line (k kind, x message), 1 = event (k kind, x text, z zone id, e event id)
@@ -64,6 +64,8 @@ object HistDb {
             d.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS h_u ON h(s, t, k, e)")
             // v3 (2026-12-07): family chat + shared-files index, no cap (were prefs JSON: 100 / 100 + 50 entries)
             d.execSQL(HistRows.T_CHAT); d.execSQL(HistRows.T_FILE); HistRows.INDEXES.forEach { d.execSQL(it) }
+            // v4 (2026-12-08, 0.9.85): one compact JSON row per finished local day of screen time, kept for good (UsageStats keeps ~7-10 days)
+            d.execSQL("CREATE TABLE IF NOT EXISTS use (d TEXT PRIMARY KEY, j TEXT NOT NULL)")
         }
     }
 
@@ -245,6 +247,113 @@ object HistDb {
         } finally { c.disconnect() }
     }
 
+
+    // ---------------------------------------------------------------- screen-time days: kind `use`, GET /api/stats
+
+    /** Day keys [lo, hi] (inclusive) of a backup's ms range [from, to). */
+    private fun useRange(from: Long, to: Long): Array<String> {
+        val tz = TimeZone.getDefault()
+        return arrayOf(if (from <= 0) "0000-00-00" else HistLogic.dayKey(from, tz), if (to >= 4_000_000_000_000L) "9999-99-99" else HistLogic.dayKey(to - 1, tz))
+    }
+
+    /** The apps the kid's day counts (Guard feeds them with every tick); null until the first tick = every package. */
+    @Volatile private var useKeep: ((String) -> Boolean)? = null
+    @Volatile private var useAt = 0L
+    private const val USE_BACKFILL_DAYS = 30   // Android keeps ~7-10: older days just come back empty
+
+    private fun useJson(u: HistLogic.DayUse): JSONObject {
+        val ap = JSONObject(); u.apps.entries.filter { it.value > 0 }.sortedByDescending { it.value }.forEach { ap.put(it.key, it.value) }
+        return JSONObject().put("ms", u.ms).put("apps", ap).put("h", JSONArray(u.h.toList()))
+            .put("first", if (u.first < 0) JSONObject.NULL else u.first).put("last", if (u.last < 0) JSONObject.NULL else u.last)
+    }
+    private fun computeUse(app: Context, from: Long, to: Long): HistLogic.DayUse {
+        val keep = useKeep ?: { p -> p != app.packageName }
+        return HistLogic.dayUse(Usage.sessions(app, from, to), from, to, keep)
+    }
+
+    /**
+     * Called from the Guard tick (cheap: a time check). [apps] / [prot] = the countable and the protected packages, the same filter as the state's `history`.
+     * Once per finished day, on the writer thread: every day since the last run (first run: [USE_BACKFILL_DAYS] back, whatever Android still has) is
+     * computed from UsageStats sessions and stored, one row per day (replace). Needs usage access; without it nothing is marked done.
+     */
+    fun useTick(ctx: Context, now: Long, apps: Set<String>, prot: Set<String>) {
+        useKeep = { p -> p in apps && p !in prot }
+        if (now - useAt < 15 * 60_000L) return
+        useAt = now
+        val app = ctx.applicationContext; val st = Store.of(app)
+        val tz = TimeZone.getDefault(); val yk = HistLogic.dayKey(Usage.midnightAgo(1, now), tz)
+        if (st.useDone >= yk || !Usage.granted(app)) return
+        io.execute { runCatching {
+            val d = db(app); val done = st.useDone
+            var n = 1; while (n < USE_BACKFILL_DAYS && (done.isEmpty() || HistLogic.dayKey(Usage.midnightAgo(n, now), tz) > done)) n++
+            for (k in n downTo 1) {
+                val from = Usage.midnightAgo(k, now); val to = Usage.midnightAgo(k - 1, now)
+                val u = computeUse(app, from, to)
+                if (u.ms > 0) d.insertWithOnConflict("use", null, ContentValues().apply { put("d", HistLogic.dayKey(from, tz)); put("j", useJson(u).toString()) }, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            st.useDone = yk; statAt = 0
+        }.onFailure { Log.w("KidGuard", "hist use", it) } }
+    }
+
+    /**
+     * `GET /api/stats?from=&to=` (also the relay `logday` answer): `{"days": [{d, ms, apps, h, first, last, blk, req, reqOk, bat?: {chg, low, min}}]}` oldest first,
+     * local days [fromDay, toDay] (<= [HistLogic.MAX_STATS_DAYS]), only days with any data; today live from UsageStats. Null = bad range.
+     * SQL by day range: `use` rows, the log kinds counted, the battery points streamed.
+     */
+    fun statsRange(ctx: Context, fromDay: String, toDay: String, now: Long = System.currentTimeMillis(), tz: TimeZone = TimeZone.getDefault(), live: Boolean = true): JSONObject? {
+        val a = HistLogic.dayRange(fromDay, tz) ?: return null; val b = HistLogic.dayRange(toDay, tz) ?: return null
+        if (b.first < a.first || b.second - a.first > HistLogic.MAX_STATS_DAYS * HistLogic.DAY_MS + 2 * 3_600_000L) return null
+        val d = db(ctx); val args = arrayOf(a.first.toString(), b.second.toString())
+        val days = java.util.TreeMap<String, JSONObject>()
+        d.rawQuery("SELECT d, j FROM use WHERE d >= ? AND d <= ? ORDER BY d", arrayOf(fromDay, toDay)).use { c -> while (c.moveToNext()) runCatching { days[c.getString(0)] = JSONObject(c.getString(1)) } }
+        val today = HistLogic.dayKey(now, tz)
+        if (live && today in fromDay..toDay && Usage.granted(ctx)) runCatching {
+            val from = Usage.midnightAgo(0, now); val u = computeUse(ctx, from, now)
+            if (u.ms > 0) days[today] = useJson(u)
+        }
+        val cnt = d.rawQuery("SELECT t, k FROM h WHERE s = 0 AND k IN ('${HistLogic.K_BLK}', '${HistLogic.K_REQ}', '${HistLogic.K_REQ_OK}') AND t >= ? AND t < ?", args).use { c ->
+            HistLogic.countKinds(generateSequence { if (c.moveToNext()) c.getLong(0) to c.getString(1) else null }, tz)
+        }
+        val bat = d.rawQuery("SELECT t, p, g FROM bat WHERE t >= ? AND t < ? ORDER BY t", args).use { c ->
+            HistLogic.batDays(generateSequence { if (c.moveToNext()) Triple(c.getLong(0), c.getInt(1), c.getInt(2)) else null }, tz)
+        }
+        val keys = java.util.TreeSet<String>().apply { addAll(days.keys); addAll(cnt.keys); addAll(bat.keys) }
+        val out = JSONArray()
+        for (k in keys) {
+            if (k < fromDay || k > toDay) continue   // a battery hop at the edge
+            val u = days[k]; val n = cnt[k]; val bd = bat[k]
+            out.put(JSONObject().put("d", k).put("ms", u?.optLong("ms") ?: 0L).put("apps", u?.optJSONObject("apps") ?: JSONObject())
+                .put("h", u?.optJSONArray("h") ?: JSONArray(List(24) { 0 })).put("first", u?.opt("first") ?: JSONObject.NULL).put("last", u?.opt("last") ?: JSONObject.NULL)
+                .put("blk", n?.blk ?: 0).put("req", n?.req ?: 0).put("reqOk", n?.reqOk ?: 0)
+                .apply { if (bd != null) put("bat", JSONObject().put("chg", bd.chg).put("low", bd.low).put("min", bd.min)) })
+        }
+        return JSONObject().put("days", out)
+    }
+
+    /** Relay: the parent asked `stats:<from>:<to>` (sync reply `"logday"`); PUT `{"day": key, "days": [...]}`. Over [HistLogic.STATS_RELAY_BYTES] the per-day app lists are cut to the top 5. */
+    fun uploadStats(ctx: Context, base: String, rid: String, token: String, key: String) {
+        val p = key.split(":"); if (p.size != 3) return
+        val o = statsRange(ctx, p[1], p[2]) ?: return
+        var body = o.put("day", key).toString()
+        if (body.length > HistLogic.STATS_RELAY_BYTES) {
+            val a = o.getJSONArray("days")
+            for (i in 0 until a.length()) a.getJSONObject(i).let { x ->
+                val ap = x.getJSONObject("apps"); val top = JSONObject()
+                ap.keys().asSequence().sortedByDescending { ap.getLong(it) }.take(5).forEach { top.put(it, ap.getLong(it)) }
+                x.put("apps", top)
+            }
+            body = o.toString()
+        }
+        val c = (URL("$base/c/$rid/logday").openConnection() as HttpURLConnection).apply {
+            requestMethod = "PUT"; connectTimeout = 10_000; readTimeout = 15_000; doOutput = true; instanceFollowRedirects = false
+            setRequestProperty("X-KG-Token", token); setRequestProperty("Content-Type", "application/json")
+        }
+        try {
+            c.outputStream.use { it.write(body.toByteArray()) }
+            if (c.responseCode != 200) throw RuntimeException("logday stats HTTP ${c.responseCode}")
+        } finally { c.disconnect() }
+    }
+
     // ---------------------------------------------------------------- stats, clear, storage guard
 
     private const val H_BYTES = "length(k) + length(x) + length(z) + length(e) + 32"
@@ -283,6 +392,7 @@ object HistDb {
         d.rawQuery("SELECT COUNT(*), IFNULL(SUM($BYTES_FILE), 0), IFNULL(MIN(t), 0) FROM file", null).use { c ->
             c.moveToFirst(); n.put("file", c.getLong(0)); b.put("file", c.getLong(1)); if (c.getLong(0) > 0) oldest = minOf(oldest, c.getLong(2))
         }
+        d.rawQuery("SELECT COUNT(*), IFNULL(SUM(length(j) + 24), 0) FROM use", null).use { c -> c.moveToFirst(); n.put("use", c.getLong(0)); b.put("use", c.getLong(1)) }
         HistRows.shotStats(app).let { (sn, sb, so) -> n.put("shot", sn); b.put("shot", sb); if (sn > 0 && so > 0) oldest = minOf(oldest, so) }
         val file = listOf("", "-wal").sumOf { app.getDatabasePath("kghist.db").path.let { p -> File(p + it).length() } }
         return JSONObject().put("b", b).put("n", n).put("oldest", if (oldest == Long.MAX_VALUE) 0 else oldest).put("db", file)
@@ -298,6 +408,7 @@ object HistDb {
         "bat" -> d.delete("bat", "t < ?", arrayOf(cut.toString()))
         "chat" -> d.delete("chat", "t < ?", arrayOf(cut.toString()))
         "file" -> HistRows.fileTrim(d, cut)
+        "use" -> if (cut == Long.MAX_VALUE) d.delete("use", null, null) else d.delete("use", "d < ?", arrayOf(HistLogic.dayKey(cut, TimeZone.getDefault())))
         "shot" -> HistRows.shotTrim(app, cut)
         else -> 0
     }
@@ -337,7 +448,7 @@ object HistDb {
                 .use { c -> while (c.moveToNext()) days += c.getLong(0) * HistLogic.DAY_MS to c.getLong(1) }
             val cut = HistLogic.trimCut(HistLogic.mergeDays(days, HistRows.shotDays(app)), target - free, System.currentTimeMillis())
             if (cut <= 0) break
-            for (k in HistLogic.KINDS) trimKind(app, d, k, cut)
+            for (k in HistLogic.KINDS) if (k != "use") trimKind(app, d, k, cut)   // `use` = ~300 B a day, kept (only histClear removes it)
             runCatching { NotifLog.trimBefore(app, cut) }   // the kid's own notification list (own file, local only) goes with the same days
             reclaim(d); cutAll = cut; kmCache = null; statAt = 0
             free = space(app).first
@@ -377,9 +488,10 @@ object HistDb {
                 "trk" -> "SELECT COUNT(*), 0 FROM trk WHERE t >= ? AND t < ?" to 45
                 "bat" -> "SELECT COUNT(*), 0 FROM bat WHERE t >= ? AND t < ?" to 25
                 "chat" -> "SELECT COUNT(*), IFNULL(SUM(length(x) + length(a)), 0) FROM chat WHERE t >= ? AND t < ?" to 70
+                "use" -> "SELECT COUNT(*), IFNULL(SUM(length(j)), 0) FROM use WHERE d >= ? AND d <= ?" to 12
                 else -> "SELECT COUNT(*), IFNULL(SUM(length(n) + length(m)), 0) FROM file WHERE t >= ? AND t < ?" to 110
             }
-            d.rawQuery(sql, a).use { c -> c.moveToFirst(); rows += c.getLong(0); bytes += c.getLong(1) + c.getLong(0) * per }
+            d.rawQuery(sql, if (k == "use") useRange(from, to) else a).use { c -> c.moveToFirst(); rows += c.getLong(0); bytes += c.getLong(1) + c.getLong(0) * per }
         }
         return rows to bytes
     }
@@ -420,6 +532,12 @@ object HistDb {
                 else -> "SELECT t, p, g, 0, 0 FROM bat WHERE t >= ? AND t < ? ORDER BY t"
             }
             var i = 0
+            if (k == "use") {
+                d.rawQuery("SELECT d, j FROM use WHERE d >= ? AND d <= ? ORDER BY d", useRange(from, to)).use { c ->
+                    while (c.moveToNext()) { if (i++ > 0) w.write(","); w.write(JSONObject(c.getString(1)).put("d", c.getString(0)).toString()); rows++ }
+                }
+                w.write("]"); continue
+            }
             if (k == "chat" || k == "file") {
                 val q = if (k == "chat") "SELECT ${HistRows.CHAT_COLS} FROM chat WHERE t >= ? AND t < ? ORDER BY t, rowid" else "SELECT ${HistRows.FILE_COLS} FROM file WHERE t >= ? AND t < ? ORDER BY t"
                 d.rawQuery(q, a).use { c ->
@@ -492,6 +610,7 @@ object HistDb {
                                             "log" -> (x as? JSONObject)?.let { HistImport.log(it, now) }?.let { d.insertWithOnConflict("h", null, row(0, it.t, it.k, it.m, "", ""), SQLiteDatabase.CONFLICT_IGNORE) != -1L }
                                             "ev" -> (x as? JSONObject)?.let { HistImport.ev(it, now) }?.let { d.insertWithOnConflict("h", null, row(1, it.t, it.kind, it.text, it.zone, it.id), SQLiteDatabase.CONFLICT_IGNORE) != -1L }
                                             "trk" -> (x as? JSONArray)?.let { HistImport.trk(it, now) }?.let { d.insertWithOnConflict("trk", null, trkRow(it.t, it.lat, it.lon, it.acc), SQLiteDatabase.CONFLICT_IGNORE) != -1L }
+                                            "use" -> (x as? JSONObject)?.let { HistImport.use(it, now) }?.let { d.insertWithOnConflict("use", null, ContentValues().apply { put("d", it.d); put("j", it.j) }, SQLiteDatabase.CONFLICT_IGNORE) != -1L }
                                             "chat" -> (x as? JSONObject)?.let { HistImport.chat(it, now) }?.let { HistRows.chatAdd(d, it) }
                                             "file" -> (x as? JSONObject)?.let { HistImport.file(it, now, true) }?.let { HistRows.fileInsertNew(d, it) }
                                             else -> (x as? JSONArray)?.let { HistImport.bat(it, now) }?.let { d.insertWithOnConflict("bat", null, batRow(it.t, it.pct, it.chg), SQLiteDatabase.CONFLICT_IGNORE) != -1L }

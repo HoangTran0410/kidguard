@@ -611,6 +611,10 @@ class Store private constructor(private val app: Context) {
     @get:Synchronized @set:Synchronized var histImp: String
         get() = p.getString("histImp", "") ?: ""
         set(v) { p.edit().putString("histImp", v).apply() }
+    /** Last finished local day [HistDb.useTick] stored in kind `use` ("" = never: the first run backfills what UsageStats still has). */
+    @get:Synchronized @set:Synchronized var useDone: String
+        get() = p.getString("useDone", "") ?: ""
+        set(v) { p.edit().putString("useDone", v).apply() }
     @get:Synchronized @set:Synchronized var histTrimNoteAt: Long
         get() = p.getLong("histTrimNoteAt", 0L)
         set(v) { p.edit().putLong("histTrimNoteAt", v).apply() }
@@ -971,7 +975,7 @@ class Store private constructor(private val app: Context) {
         HistDb.addLog(app, System.currentTimeMillis(), kind, msg)   // the long history (no cap), written off this thread
     }
     /** Release: the prefs copy of the log + events goes too (else a new kghist.db imports them again, see [HistDb]). */
-    @Synchronized fun clearHistory() { p.edit().remove("log").remove("events").remove("track").remove("batLog").remove("trackLast").remove("histTrim").remove("histImp").apply(); trackLastC = null; batLast = null }
+    @Synchronized fun clearHistory() { p.edit().remove("log").remove("events").remove("track").remove("batLog").remove("trackLast").remove("histTrim").remove("histImp").remove("useDone").apply(); trackLastC = null; batLast = null }
     @Synchronized fun logs(): JSONArray = runCatching { JSONArray(p.getString("log", "[]")) }.getOrDefault(JSONArray())
 
     // Events for the parent (Events.kt): newest last, 50, 7 days.

@@ -101,6 +101,81 @@ function journey(pts, sp, home, isToday) {
       <a class="jmap" href="https://www.google.com/maps?q=${+s.lat},${+s.lon}" target="_blank" rel="noopener" aria-label="Google Maps" title="Google Maps">${ic("map")}</a></div>${trip}`;
   }).join("") + `</div>` + (sp.some(s => scrZone(s.lat, s.lon)) ? "" : `<p class="mute" style="margin:8px 0 0">${ic("lightbulb")} ${t("jr.tip")}</p>`);
 }
+// "Nơi hay đến" (owner 2026-12-08, like Google Maps Timeline's monthly summary): Tuần / Tháng, ‹ ›. Page only: stops of every day in the
+// range are clustered (150 m, or one saved zone = one place); per place total time, days visited, usual arrive / leave (median).
+// Points: LAN = one /track?from=&to= per range (past ranges cached per kid), relay = the days already loaded + a button that loads
+// the missing days (2 at a time, into hd's per-day cache). journey.stat is pure (tested with node); journey.pl* draw + wire.
+journey.P = { m: "w", off: 0, rng: {}, ld: null };
+journey.range = (m, off) => { const n = new Date(), y = n.getFullYear(), mo = n.getMonth(), d = n.getDate() - (n.getDay() + 6) % 7; return m === "w" ? { a: new Date(y, mo, d + 7 * off).getTime(), b: new Date(y, mo, d + 7 * off + 7).getTime() } : { a: new Date(y, mo + off, 1).getTime(), b: new Date(y, mo + off + 1, 1).getTime() }; };
+journey.stat = (pts, a, b, zf) => {
+  const by = {}, med = v => { const s = v.slice().sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; }, pl = [], days = [];
+  for (const p of pts) if (p[0] >= a && p[0] < b) (by[dkey(p[0])] = by[dkey(p[0])] || []).push(p);
+  for (let T = a; T < b;) {
+    const d = new Date(T), k = dkey(T), p = by[k] || []; T = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+    let km = 0; for (let i = 1; i < p.length; i++) km += hav(p[i - 1][1], p[i - 1][2], p[i][1], p[i][2]);
+    const sp = stopsOf(p); days.push({ k, km: km / 1000, ms: journey.mv(p, sp, false).ms, has: p.length > 1, d });
+    for (const s of sp) {
+      const z = zf(s.lat, s.lon); let c = pl.find(x => z ? x.z === z : !x.z && hav(x.lat, x.lon, s.lat, s.lon) <= 150);
+      if (!c) pl.push(c = { z, lat: s.lat, lon: s.lon, ms: 0, ds: new Set(), ar: [], lv: [], best: null });
+      const dur = s.end - s.start, m0 = new Date(s.start), m1 = new Date(s.end);
+      c.ms += dur; c.ds.add(k); c.ar.push(m0.getHours() * 60 + m0.getMinutes()); c.lv.push(m1.getHours() * 60 + m1.getMinutes());
+      if (!c.best || dur > c.best.ms) c.best = { ms: dur, k, t: s.start };
+    }
+  }
+  const act = days.filter(x => x.has), tk = days.reduce((a, x) => a + x.km, 0), tm = days.reduce((a, x) => a + x.ms, 0);
+  return { days, n: act.length, km: tk, ms: tm, places: pl.sort((x, y) => y.ms - x.ms).slice(0, 5).map(c => ({ z: c.z, lat: c.lat, lon: c.lon, ms: c.ms, n: c.ds.size, ar: med(c.ar), lv: med(c.lv), best: c.best })) };
+};
+journey.pool = r => { const P = journey.P, m = new Map(); allTrack().forEach(p => m.set(p[0], p)); const R = P.rng[cur.id + "|" + r.a]; if (R) R.pts.forEach(p => m.set(p[0], p)); return [...m.values()].sort((x, y) => x[0] - y[0]); };
+journey.plHtml = () => {
+  const P = journey.P, r = journey.range(P.m, P.off), nw = hd.new(), now = Date.now(), cl = x => String(Math.floor(x / 60)).padStart(2, "0") + ":" + String(x % 60).padStart(2, "0");
+  if (nw && !fxRelay(cur)) {   // LAN: one range call; a finished range is never refetched
+    const key = cur.id + "|" + r.a, R = P.rng[key];
+    if (!R || (R.bad ? now - R.at > 30e3 : r.b > now && now - R.at > 300e3)) {
+      const k = cur; P.rng[key] = { pts: R ? R.pts : [], at: now };
+      call(k, `/track?from=${r.a}&to=${Math.min(r.b, now + 6e4)}`).then(j => { P.rng[key] = { pts: j.track || [], at: Date.now() }; }).catch(() => { P.rng[key] = { pts: R ? R.pts : [], at: Date.now(), bad: 1 }; }).finally(() => { if (cur === k) journey.plPaint(); });
+    }
+  }
+  const S = journey.stat(journey.pool(r), r.a, r.b, scrZone), T = nw ? hd.T() : null;
+  const miss = !nw || !fxRelay(cur) ? [] : S.days.filter(x => !x.has && x.k < dkey(now - 864e5) && T.days[x.k] && T.days[x.k].n > 1 && !T.pts[x.k]).map(x => x.k);
+  const lab = P.m === "w" ? dm(S.days[0].k) + " - " + dm(S.days[6].k) : new Date(r.a).toLocaleDateString(lang, { month: "long", year: "numeric" });
+  const mx = Math.max(0.1, ...S.days.map(x => x.km)), kmS = v => v.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " km";
+  const wk = P.m === "w", bars = S.days.map((x, i) => `<${wk ? 'button type="button" data-pld="' + x.k + '" aria-label="' + esc(dm(x.k) + ": " + kmS(x.km)) + '"' : "div"} title="${esc(dm(x.k) + ": " + kmS(x.km))}" style="flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:64px;padding:0;border:0;background:none;cursor:pointer"><span style="width:100%;max-width:28px;height:${x.has ? Math.max(4, Math.round(x.km / mx * 44)) : 2}px;border-radius:4px 4px 0 0;background:${x.has ? "var(--primary)" : "var(--track)"}"></span><span class="mute" style="font-size:10px;line-height:12px">${P.m === "w" ? x.d.toLocaleDateString(lang, { weekday: "narrow" }) : (i % 5 === 0 ? x.d.getDate() : "&nbsp;")}</span></${wk ? "button" : "div"}>`).join("");
+  const pls = S.places.map((c, i) => { const nm = c.z || t("pl.n", i + 1); return `<button type="button" class="stb" data-plp="${c.best.k}|${c.best.t}" style="display:flex;width:100%;align-items:center;gap:10px;text-align:left;min-height:52px;padding:6px 0;border-top:1px solid var(--line)"><span class="jrd" style="flex:none">${i + 1}</span><span style="flex:1;min-width:0"><b>${esc(nm)}</b><span class="mute" style="display:block">${t("pl.usual", cl(c.ar), cl(c.lv))}</span></span><span style="flex:none;text-align:right"><b>${fmt(c.ms)}</b><span class="mute" style="display:block">${t("pl.days", c.n)}</span></span></button>`; }).join("");
+  const ld = P.ld && P.ld.of === cur.id;
+  return `<div class="row" style="margin-bottom:10px"><div class="seg sp" style="margin:0" role="tablist"><button type="button" role="tab" data-plm="w" aria-selected="${P.m === "w"}">${t("pl.w")}</button><button type="button" role="tab" data-plm="m" aria-selected="${P.m === "m"}">${t("pl.m")}</button></div></div>
+    <div class="row" style="margin-bottom:8px;flex-wrap:nowrap"><button type="button" data-plo="-1" aria-label="${esc(t("pl.prev"))}" style="width:44px;flex:none">${ic("chevron-left")}</button><b class="sp" style="text-align:center">${esc(lab)}</b><button type="button" data-plo="1" aria-label="${esc(t("pl.next"))}" style="width:44px;flex:none"${P.off >= 0 ? " disabled" : ""}>${ic("chevron-right")}</button></div>
+    ${S.n ? `<ul class="mvl"><li>${ic("route")} ${t("jr.dist")}: <b>${kmS(S.km)}</b><span class="mute" style="display:block;margin-left:26px">${t("pl.avg", kmS(S.km / S.n))}</span></li><li>${ic("timer")} ${t("jr.time")}: <b>${fmt(S.ms)}</b><span class="mute" style="display:block;margin-left:26px">${t("pl.avg", fmt(S.ms / S.n))}</span></li></ul>
+    <div style="display:flex;gap:${P.m === "w" ? 6 : 2}px;align-items:flex-end;margin:6px 0 10px">${bars}</div>
+    ${pls ? `<h3 style="margin:8px 0 0">${ic("map-pin")} ${t("pl.top")}</h3>${pls}${S.places.some(c => c.z) ? "" : `<p class="mute" style="margin:8px 0 0">${ic("lightbulb")} ${t("jr.tip")}</p>`}` : ""}` : `<p class="mute">${t("pl.none")}</p>`}
+    ${miss.length ? `<button type="button" data-pll="1" style="width:100%;margin-top:10px"${ld ? " disabled" : ""}>${ic(ld ? "refresh-cw" : "download")} ${ld ? t("pl.loading", P.ld.done, P.ld.n) : t("pl.load", miss.length)}</button>` : ""}`;
+};
+journey.plPaint = () => { const e = $("#plc"); if (e) { e.innerHTML = journey.plHtml(); journey.plWire(e); } };
+journey.plWire = e => {
+  const P = journey.P;
+  e.onclick = ev => {
+    const q = s => ev.target.closest(s);
+    let b;
+    if (b = q("[data-plm]")) { P.m = b.dataset.plm; P.off = 0; journey.plPaint(); }
+    else if (b = q("[data-plo]")) { P.off = Math.min(0, P.off + +b.dataset.plo); journey.plPaint(); }
+    else if (b = q("[data-pld],[data-plp]")) {
+      const [k, T0] = (b.dataset.pld || b.dataset.plp).split("|"); trkDay = k; mv = null; whereTab($("#body"));
+      const m = $("#map"); if (m) m.scrollIntoView({ block: "center", behavior: "smooth" });
+      if (T0 && tl.pts.length) scrSet(+T0);
+    } else if ((b = q("[data-pll]")) && !b.disabled) journey.plLoad();
+  };
+};
+journey.plLoad = () => {   // relay: missing past days, 2 at a time, into hd's cache (the day view reuses them)
+  const P = journey.P, k = cur, T = hd.T(), r = journey.range(P.m, P.off), now = Date.now();
+  const q = journey.stat([], r.a, r.b, scrZone).days.filter(x => x.k < dkey(now - 864e5) && T.days[x.k] && T.days[x.k].n > 1 && !T.pts[x.k]).map(x => x.k);
+  if (!q.length) return; const L = P.ld = { of: k.id, n: q.length, done: 0 }, alive = () => cur === k && hd.td === T && P.ld === L;
+  const one = async day => {
+    const j0 = await call(k, "/logday", "POST", { day }), asked = +j0.asked || 0, fresh = x => x && (!asked || +x.at >= asked); let X = j0.logday;
+    for (let i = 0; !fresh(X) && i < 25 && alive(); i++) { await new Promise(s => setTimeout(s, 3000)); X = (await call(k, "/logday?day=" + day).catch(() => ({}))).logday; }
+    if (fresh(X)) { if (X.tdays) Object.assign(T.days, X.tdays); T.pts[day] = X.trk || []; }
+  };
+  const run = async () => { while (q.length && alive()) { const d = q.shift(); try { await one(d); } catch (e) { /* skip this day */ } L.done++; if (alive()) journey.plPaint(); } };
+  journey.plPaint(); Promise.all([run(), run()]).finally(() => { if (P.ld === L) P.ld = null; if (cur === k) journey.plPaint(); });
+};
 function fitView(pts, w, h) {
   const xs = pts.map(p => wx(p[2])), ys = pts.map(p => wy(p[1])), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   let z = 17; while (z > 2 && ((x1 - x0) * 256 * 2 ** z > w - 70 || (y1 - y0) * 256 * 2 ** z > h - 70)) z--;
@@ -334,11 +409,12 @@ function whereTab(b) {
       ${l ? `<a class="btn rb" href="https://www.google.com/maps?q=${+l.lat},${+l.lng}" target="_blank" rel="noopener" aria-label="${esc(t("where.gmaps"))}" title="${esc(t("where.gmaps"))}">${ic("external-link")}</a>` : ""}</div>
     <button id="loc2" class="pri act" style="width:100%;margin-top:12px;height:52px">${ic("map-pin")} ${t("where.locNew")}</button>${l ? `<a class="btn" style="width:100%;margin-top:8px;height:48px;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;overflow:hidden" href="https://www.google.com/maps/dir/?api=1&destination=${+l.lat},${+l.lng}" target="_blank" rel="noopener">${ic("route")} ${t("where.dir")}</a>` : ""}<p class="mute" style="margin-bottom:0">${ic("refresh-cw")} ${t("where.auto")}</p></div></div>
   <div>${pts.length ? `<div class="card"><h2>${ic("route")} ${t("jr.h")}</h2>${journey(pts, sp, home, isToday)}</div>` : ""}
+    ${nw || all.length ? `<div class="card"><h2>${ic("map-pin")} ${t("pl.h")}</h2><div id="plc">${journey.plHtml()}</div></div>` : ""}
     ${S ? `<div id="rsx">${secGrp("", [S.lost, S.zone, S.trk])}</div>` : ""}</div></div>`;
   $("#loc2").onclick = () => act("loc2", () => cmd({ type: "locate" }, t("where.locating"), false).then(r => { if (r) locStart(); return r; }), askOf("locate"));
   actPaint();
   if ($("#rsx")) rulesWire($("#rsx"), edit);
-  dpBind(b);
+  dpBind(b); if ($("#plc")) journey.plWire($("#plc"));
   if (pts.length) {
     if (!mv) mv = fitView(pts, $("#map").clientWidth || 340, 260);
     drawMap(pts); mapCtl($("#map"), () => mv, () => drawMap(pts)); scrWire();

@@ -538,6 +538,7 @@
     <string name="more_body">Pick how many minutes to ask your parent for.</string>
     <string name="more_body_chores">Do a chore for extra time, or pick the minutes yourself. Your parent decides.</string>
     <string name="log_more">Asked for more time</string>
+    <string name="log_answer_yes">A parent said yes to the request</string>
     <string name="more_sent">Sent to your parent</string>
     <string name="more_sent_body">You\'ll get a notification when your parent answers.</string>
     <string name="msg_title">Message from your parent</string>
