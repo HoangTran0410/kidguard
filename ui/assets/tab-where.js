@@ -74,6 +74,15 @@ journey.mv = (pts, sp, isToday) => {
   if (t1 > prev) { ms += t1 - prev; n++; }
   return { ms, n, now: !!isToday && t1 > prev && Date.now() - t1 < 15 * 60000 };
 };
+// The line above the km: the whole day while the timeline follows the end / now, else only up to the focused time
+// (owner: "tính tới vị trí mà user focus"). Repainted by scrPaint as the thumb moves.
+journey.mvHtml = (pts, sp, isToday, T) => {
+  const cut = T != null && pts.length && T < pts[pts.length - 1][0];
+  const p = cut ? pts.filter(q => q[0] <= T) : pts, s = cut ? sp.filter(x => x.start <= T).map(x => ({ ...x, end: Math.min(x.end, T) })) : sp;
+  if (cut && p.length && p[p.length - 1][0] < T) p.push([T]);
+  const mv = journey.mv(p, s, isToday && !cut);
+  return `${mv.now ? `<b>${dot("on")} ${t("jr.moving")}</b><span class="mute">·</span>` : ""}<b>${ic("timer")} ${cut ? t("jr.moveTo", fmt(mv.ms), hhmm(T)) : t("jr.moveTot", fmt(mv.ms))}</b><span class="mute">· ${t("jr.moveN", mv.n)}</span>`;
+};
 function journey(pts, sp, home, isToday) {
   if (!sp.length) return `<div class="mute">${t("where.noStops")}</div>`;
   const lastT = pts[pts.length - 1][0], km = (a, b) => { let d = 0; for (let i = 1; i < pts.length; i++) if (pts[i][0] > a && pts[i][0] <= b) d += hav(pts[i - 1][1], pts[i - 1][2], pts[i][1], pts[i][2]); return d / 1000; };
@@ -137,6 +146,7 @@ function scrPaint(follow) {
   const T = tl.t, P = scrAt(T), R = $("#scR");
   if (R && !tl.drag) R.value = T;
   const L = $("#scL"); if (L) L.innerHTML = `<b>${hhmm(T)}</b><span>${scrText(T, P)}</span>`;
+  const mt = $("#mvTot"); if (mt) mt.innerHTML = journey.mvHtml(tl.pts, tl.sp, tl.day === dkey(Date.now()), tl.live ? null : T);
   const pf = $("#scPf"); if (pf) pf.style.width = (tl.t1 > tl.t0 ? (T - tl.t0) / (tl.t1 - tl.t0) * 100 : 100).toFixed(2) + "%";
   if (R) R.setAttribute("aria-valuetext", `${hhmm(T)}, ${(L && L.lastChild ? L.lastChild.textContent : "")}`);
   const box = $("#map"), r = box && box._r, pass = $("#mPass"), now = $("#mNow"); if (!r || !pass || !now) return;
@@ -315,11 +325,11 @@ function whereTab(b) {
   tl.t = tl.live || tl.play ? (tl.play ? tl.t : tl.t1) : Math.max(tl.t0, Math.min(tl.t1, tl.t));
   b.innerHTML = `<div class="g2 w"><div><div class="card"><div class="row" style="margin-bottom:4px"><h2 class="sp" style="margin:0">${ic("map-pin")} ${t("where.h")}</h2><div id="days">${dayBtn("trk", { sel: trkDay, ...(nw ? { min: oldest, max: today } : { days: keys }), labels: kmL, onPick: k => { trkDay = k; mv = null; if (nw) delete T.bad[k]; whereTab(b); } })}</div></div>
     ${pts.length ? `<div class="map" id="map"></div>${scrHtml(pts)}<div class="mute" id="mapInfo" style="margin:6px 0">${ic("pointer")} ${t("where.tap")} · ${dot("on")} ${t("where.start")} · ${dot("bad")} ${t("where.last")}</div>
-      ${(mv => `<div class="row" style="margin-bottom:4px">${mv.now ? `<b>${dot("on")} ${t("jr.moving")}</b><span class="mute">·</span>` : ""}<b>${ic("timer")} ${t("jr.moveTot", fmt(mv.ms))}</b><span class="mute">· ${t("jr.moveN", mv.n)}</span></div>`)(journey.mv(pts, sp, isToday))}<div class="row"><b>${ic("route")} ${(dist / 1000).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</b><span class="mute">· ${t("where.pts", pts.length)} · ${hhmm(pts[0][0])}–${hhmm(pts[pts.length - 1][0])}</span></div>`
+      <div class="row" id="mvTot" style="margin-bottom:4px">${journey.mvHtml(pts, sp, isToday, tl.live ? null : tl.t)}</div><div class="row"><b>${ic("route")} ${(dist / 1000).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</b><span class="mute">· ${t("where.pts", pts.length)} · ${hhmm(pts[0][0])}–${hhmm(pts[pts.length - 1][0])}</span></div>`
     : nw && T.busy === trkDay ? `<p class="mute">${ic("refresh-cw")} ${t("hd.loadDay")}</p>` : nw && T.bad[trkDay] ? alertBox("warn", "triangle-alert", esc(T.bad[trkDay])) : emptyBox("map", t("where.noPts", ic("map-pin")))}
     <div class="row" style="margin-top:12px;flex-wrap:nowrap"><div class="sp" style="min-width:0">${l ? `<b>${ic("pin")} ${t("where.lastH")}</b><div class="mute">${ic("clock")} ${ago(l.t)} · ${t("acc", "~" + Math.round(l.acc))}</div>` : `<span class="mute">${t("where.noLoc")}</span>`}</div>
       ${l ? `<a class="btn rb" href="https://www.google.com/maps?q=${+l.lat},${+l.lng}" target="_blank" rel="noopener" aria-label="${esc(t("where.gmaps"))}" title="${esc(t("where.gmaps"))}">${ic("external-link")}</a>` : ""}</div>
-    <button id="loc2" class="pri act" style="width:100%;margin-top:12px;height:52px">${ic("map-pin")} ${t("where.locNew")}</button>${l ? `<a class="btn" style="width:100%;margin-top:8px;height:48px;display:flex;align-items:center;justify-content:center;gap:6px" href="https://www.google.com/maps/dir/?api=1&destination=${+l.lat},${+l.lng}" target="_blank" rel="noopener">${ic("route")} ${t("where.dir")}</a>` : ""}<p class="mute" style="margin-bottom:0">${ic("refresh-cw")} ${t("where.auto")}</p></div></div>
+    <button id="loc2" class="pri act" style="width:100%;margin-top:12px;height:52px">${ic("map-pin")} ${t("where.locNew")}</button>${l ? `<a class="btn" style="width:100%;margin-top:8px;height:48px;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;overflow:hidden" href="https://www.google.com/maps/dir/?api=1&destination=${+l.lat},${+l.lng}" target="_blank" rel="noopener">${ic("route")} ${t("where.dir")}</a>` : ""}<p class="mute" style="margin-bottom:0">${ic("refresh-cw")} ${t("where.auto")}</p></div></div>
   <div>${pts.length ? `<div class="card"><h2>${ic("route")} ${t("jr.h")}</h2>${journey(pts, sp, home, isToday)}</div>` : ""}
     ${S ? `<div id="rsx">${secGrp("", [S.lost, S.zone, S.trk])}</div>` : ""}</div></div>`;
   $("#loc2").onclick = () => act("loc2", () => cmd({ type: "locate" }, t("where.locating"), false).then(r => { if (r) locStart(); return r; }), askOf("locate"));
