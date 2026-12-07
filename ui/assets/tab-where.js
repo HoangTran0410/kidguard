@@ -64,6 +64,16 @@ function stopsOf(pts) {
 // Journey (owner 2026-11-11: "rời nhà lúc hh:mm, tới trường lúc hh:mm"): each stop with its arrive / leave time, the trip
 // between two stops (time, km) in between. Names: the parent's zones, else the day's first spot, else "a stop".
 // "Left at" = the stop's last point: the phone stores the last same-spot fix right before the first moved one (Store.addTrack).
+// Time on the move (owner 2026-12-07 "tổng thời gian di chuyển trong ngày", "khi nào đang di chuyển"): every span outside a
+// stop (stopsOf: >= 5 min within 100 m) = moving: before the first stop, between stops, after the last one. "Moving now" =
+// today, the newest point is outside the last stop and at most 15 min old.
+journey.mv = (pts, sp, isToday) => {
+  if (pts.length < 2) return { ms: 0, n: 0, now: false };
+  const t0 = pts[0][0], t1 = pts[pts.length - 1][0]; let ms = 0, n = 0, prev = t0;
+  for (const s of sp) { if (s.start > prev) { ms += s.start - prev; n++; } prev = Math.max(prev, s.end); }
+  if (t1 > prev) { ms += t1 - prev; n++; }
+  return { ms, n, now: !!isToday && t1 > prev && Date.now() - t1 < 15 * 60000 };
+};
 function journey(pts, sp, home, isToday) {
   if (!sp.length) return `<div class="mute">${t("where.noStops")}</div>`;
   const lastT = pts[pts.length - 1][0], km = (a, b) => { let d = 0; for (let i = 1; i < pts.length; i++) if (pts[i][0] > a && pts[i][0] <= b) d += hav(pts[i - 1][1], pts[i - 1][2], pts[i][1], pts[i][2]); return d / 1000; };
@@ -305,7 +315,7 @@ function whereTab(b) {
   tl.t = tl.live || tl.play ? (tl.play ? tl.t : tl.t1) : Math.max(tl.t0, Math.min(tl.t1, tl.t));
   b.innerHTML = `<div class="g2 w"><div><div class="card"><div class="row" style="margin-bottom:4px"><h2 class="sp" style="margin:0">${ic("map-pin")} ${t("where.h")}</h2><div id="days">${dayBtn("trk", { sel: trkDay, ...(nw ? { min: oldest, max: today } : { days: keys }), labels: kmL, onPick: k => { trkDay = k; mv = null; if (nw) delete T.bad[k]; whereTab(b); } })}</div></div>
     ${pts.length ? `<div class="map" id="map"></div>${scrHtml(pts)}<div class="mute" id="mapInfo" style="margin:6px 0">${ic("pointer")} ${t("where.tap")} · ${dot("on")} ${t("where.start")} · ${dot("bad")} ${t("where.last")}</div>
-      <div class="row"><b>${ic("route")} ${(dist / 1000).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</b><span class="mute">· ${t("where.pts", pts.length)} · ${hhmm(pts[0][0])}–${hhmm(pts[pts.length - 1][0])}</span></div>`
+      ${(mv => `<div class="row" style="margin-bottom:4px">${mv.now ? `<b>${dot("on")} ${t("jr.moving")}</b><span class="mute">·</span>` : ""}<b>${ic("timer")} ${t("jr.moveTot", fmt(mv.ms))}</b><span class="mute">· ${t("jr.moveN", mv.n)}</span></div>`)(journey.mv(pts, sp, isToday))}<div class="row"><b>${ic("route")} ${(dist / 1000).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km</b><span class="mute">· ${t("where.pts", pts.length)} · ${hhmm(pts[0][0])}–${hhmm(pts[pts.length - 1][0])}</span></div>`
     : nw && T.busy === trkDay ? `<p class="mute">${ic("refresh-cw")} ${t("hd.loadDay")}</p>` : nw && T.bad[trkDay] ? alertBox("warn", "triangle-alert", esc(T.bad[trkDay])) : emptyBox("map", t("where.noPts", ic("map-pin")))}
     <div class="row" style="margin-top:12px;flex-wrap:nowrap"><div class="sp" style="min-width:0">${l ? `<b>${ic("pin")} ${t("where.lastH")}</b><div class="mute">${ic("clock")} ${ago(l.t)} · ${t("acc", "~" + Math.round(l.acc))}</div>` : `<span class="mute">${t("where.noLoc")}</span>`}</div>
       ${l ? `<a class="btn rb" href="https://www.google.com/maps?q=${+l.lat},${+l.lng}" target="_blank" rel="noopener" aria-label="${esc(t("where.gmaps"))}" title="${esc(t("where.gmaps"))}">${ic("external-link")}</a>` : ""}</div>
