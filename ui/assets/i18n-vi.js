@@ -779,7 +779,7 @@ L.vi = {
   "rc.sentPin": "Đã gửi: {0}. Đang chờ máy con kiểm tra PIN.",
   "rc.sentShort": "Đã gửi: {0}. Chỉ chạy nếu máy con online trong 10 phút.",
   "rc.sentLong": "Đã gửi: {0}. Máy con làm khi kết nối lại (tối đa 24 giờ).",
-  "ap.inst": "Cài app", "ap.rmBtn": "Gỡ app", "ap.rmAsk": "Gỡ {0} khỏi máy con?\n\nApp và toàn bộ dữ liệu trong app bị xoá, không hoàn tác được.", "ap.rmSent": "Đã gửi lệnh gỡ {0}.",
+  "ap.rowMore": "Tuỳ chọn cho {0}", "ap.limitDay": "Giới hạn theo ngày", "ap.sh.rule": "Quyền dùng app", "ap.sh.more": "Việc khác", "ap.hide": "Ẩn app khỏi máy", "ap.unhide": "Hiện lại app", "ap.hideD": "Biến mất khỏi màn hình của con, chưa gỡ.", "ap.grpH": "Nhóm app", "ap.pause": "Tắt KidGuard khi mở app này", "ap.pauseD": "Cho app ngân hàng không chịu chạy cùng trợ năng.", "ap.clr": "Xoá dữ liệu app", "ap.clrD": "Như mới cài: mất đăng nhập.", "ap.inst": "Cài app", "ap.rmBtn": "Gỡ app", "ap.rmAsk": "Gỡ {0} khỏi máy con?\n\nApp và toàn bộ dữ liệu trong app bị xoá, không hoàn tác được.", "ap.rmSent": "Đã gửi lệnh gỡ {0}.",
   "ap.needOk": "Con cần bấm OK trên máy.", "ap.apkSilent": "Máy con cài thẳng, không cần bấm.", "ap.play": "Từ Google Play", "ap.playD": "Dán link Play Store hoặc tên gói. Máy con mở trang app, con bấm Cài.",
   "ap.linkPh": "Link Play Store hoặc tên gói (com.xxx.yyy)", "ap.openPlay": "Mở trên Play của con", "ap.badLink": "Link hoặc tên gói chưa đúng.", "ap.playSent": "Đã mở trang Play trên máy con.",
   "ap.apk": "Gửi file APK", "ap.apkD": "Gửi file từ máy này, rồi cài lên máy con.", "ap.pick": "Chọn file APK", "ap.apkBad": "Chỉ nhận file .apk.", "ap.apkSending": "Đang gửi {0}, xong sẽ cài.", "ap.apkSent": "Đã gửi lệnh cài {0}.",

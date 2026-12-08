@@ -27,7 +27,7 @@ function appsTab(b) {
   if ($("#apUse")) $("#apUse").onclick = () => { lgDay = dkey(Date.now()); lgEv = "u:"; lgNEv = LG_PAGE; goTab("log"); };
 }
 function appsList(b) {
-  const mode = p => edit.blocked.includes(p) ? "block" : edit.allow.includes(p) ? "allow" : edit.appMin[p] ? "limit" : "normal";
+  const mode = appsList.mode;
   const isNew = x => x.new && !edit.approved.includes(x.pkg);
   const FILT = [["all", t("f.all")], ["new", ic("sparkles") + " " + t("f.new")], ["blocked", ic("octagon-x") + " " + t("f.blocked")], ["limited", ic("timer") + " " + t("f.limited")]];
   const pass = x => { const m = mode(x.pkg); return sel.f === "all" || (sel.f === "new" && isNew(x)) || (sel.f === "blocked" && (m === "block" || x.suspended)) || (sel.f === "limited" && m === "limit"); };
@@ -71,35 +71,36 @@ function appsList(b) {
       apply("lim", p => { edit.blocked = edit.blocked.filter(v => v !== p); edit.allow = edit.allow.filter(v => v !== p); edit.appMin[p] = m; }, m);
     };
   };
-  // a 150-app list = ~1200 nodes (a <select> per row): build 40 rows, then 40 more when the end scrolls near
+  // a 150-app list = ~1200 nodes (was a <select> per row): build 40 rows, then 40 more when the end scrolls near
   let vis = [], shown = 0, io = null;
   const rowHtml = x => {
       const m = mode(x.pkg), nw = isNew(x);
-      // ONE tag: the enforced state, only when the dropdown beside it does not already say it (A2.7)
+      // ONE tag: the enforced state, only when the mode chip beside it does not already say it (A2.7)
       const on = x.suspended || x.blocked, tag = nw ? tagEl("", "sparkles", t("newInst"), "background:#fef3c7;color:#92400e")
         : on ? (m === "block" && x.blocked === "blocked" ? "" : `<span class="tag bad">${reason(x.blocked)}</span>`)
         : m === "block" ? tagEl("warn", "hourglass", t("app.waitPhone")) : "";
       const info = `<div class="nm"><b>${esc(x.label)}</b><span class="mute">${t("todayV", fmt(x.ms))}${tag}</span></div>`;
       if (sel.on) return `<label class="app r"><input type="checkbox" data-c="${esc(x.pkg)}" ${sel.set.has(x.pkg) ? "checked" : ""}>${icon(x)}${info}</label>`;
-      return `<div class="app${nw ? "" : " r"}">${icon(x)}${info}
+      const MC = { normal: ["", "circle-check", t("normal")], allow: ["ok", "star", t("allow")], limit: ["warn", "timer", t("perDay", edit.appMin[x.pkg])], block: ["bad", "octagon-x", t("block")] }[m];
+      // name / usage / chip (the mode when it is not "normal", + the enforced-state tag): the dots stay the only thing on the right
+      const nmx = `<div class="nm"><b>${esc(x.label)}</b><span class="mute">${t("todayV", fmt(x.ms))}</span>${m !== "normal" || tag ? `<span class="apc">${m !== "normal" ? tagEl(MC[0], MC[1], MC[2], "margin:0") : ""}${tag}</span>` : ""}</div>`;
+      return `<div class="app r apr" data-row="${esc(x.pkg)}" role="button" tabindex="0" aria-label="${esc(t("apps.rule", x.label))}">${icon(x)}${nmx}
       ${nw ? `<button class="pri" data-ok="${esc(x.pkg)}">${ic("circle-check")} ${t("permit")}</button>` : ""}
-      <select data-p="${esc(x.pkg)}" aria-label="${esc(t("apps.rule", x.label))}">
-        <option value="normal" ${m === "normal" ? "selected" : ""}>${t("normal")}</option>
-        ${[15, 30, 45, 60, 90, 120].map(n => `<option value="${n}" ${m === "limit" && edit.appMin[x.pkg] === n ? "selected" : ""}>${t("perDay", n)}</option>`).join("")}
-        ${m === "limit" && ![15, 30, 45, 60, 90, 120].includes(edit.appMin[x.pkg]) ? `<option value="${edit.appMin[x.pkg]}" selected>${t("perDay", edit.appMin[x.pkg])}</option>` : ""}
-        <option value="block" ${m === "block" ? "selected" : ""}>${t("block")}</option>
-        <option value="allow" ${m === "allow" ? "selected" : ""}>${t("allow")}</option>
-      </select></div>`;
+      <button type="button" class="ghost apm" data-ap="${esc(x.pkg)}" aria-label="${esc(t("ap.rowMore", x.label))}">${ic("ellipsis")}</button></div>`;
   };
   const bindRows = box => {
     box.querySelectorAll("[data-ok]").forEach(bt => bt.onclick = () => { edit.approved.push(bt.dataset.ok); changed(); draw(); toast("ok|" + t("permitted")); });
     box.querySelectorAll("[data-c]").forEach(c => c.onchange = () => { c.checked ? sel.set.add(c.dataset.c) : sel.set.delete(c.dataset.c); drawBar(); });
-    box.querySelectorAll("select").forEach(s => s.onchange = () => {
-      const p = s.dataset.p, v = s.value;
-      edit.blocked = edit.blocked.filter(x => x !== p); edit.allow = edit.allow.filter(x => x !== p); delete edit.appMin[p];
-      if (v === "block") edit.blocked.push(p); else if (v === "allow") edit.allow.push(p); else if (v !== "normal") edit.appMin[p] = +v;
-      changed();
+    box.querySelectorAll(".apr").forEach(r => {
+      const go = () => appsList.sheet(r.dataset.row, () => rowRedraw(r.dataset.row));
+      r.onclick = e => { if (!e.target.closest("[data-ok]")) go(); };
+      r.onkeydown = e => { if (e.target === r && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); go(); } };
     });
+  };
+  // one row again after the sheet changed its rule (keeps the scroll place; the filter applies on the next draw)
+  const rowRedraw = p => {
+    const old = [...document.querySelectorAll("#list [data-row]")].find(e => e.dataset.row === p), x = st.apps.find(a => a.pkg === p); if (!old || !x) return;
+    const box = document.createElement("div"); box.innerHTML = rowHtml(x); bindRows(box); old.replaceWith(box.firstChild);
   };
   const more = () => {
     const l = $("#list"); if (!l) return;
@@ -126,6 +127,59 @@ function appsList(b) {
   b.querySelectorAll("#flt [data-f]").forEach(x => x.onclick = () => { sel.f = x.dataset.f; sel.n = 40; appsList(b); });
   draw();
 }
+
+appsList.mode = p => edit.blocked.includes(p) ? "block" : edit.allow.includes(p) ? "allow" : edit.appMin[p] ? "limit" : "normal";
+// v: "normal" | "allow" | "block" | minutes per day (a number): the rules are a full replace, so edit the whole object and let changed() send it
+appsList.setMode = (p, v) => {
+  edit.blocked = edit.blocked.filter(x => x !== p); edit.allow = edit.allow.filter(x => x !== p); delete edit.appMin[p];
+  if (v === "block") edit.blocked.push(p); else if (v === "allow") edit.allow.push(p); else if (v !== "normal") edit.appMin[p] = +v;
+  changed();
+};
+// ONE action sheet per app (row tap or the dots): header, mode (radio rows + minutes), then every other per-app action the page has
+appsList.sheet = (pkg, onChange) => {
+  if (!st || !edit || !(st.apps || []).some(a => a.pkg === pkg)) return;
+  const MINS = [15, 30, 45, 60, 90, 120];
+  const sec = h => `<div class="aph">${h}</div>`;
+  const act = (id, icn, label, hint, cls, on) => `<button type="button" class="apa${cls ? " " + cls : ""}" data-a="${id}"${on === undefined ? "" : ` role="switch" aria-checked="${!!on}"`}>${ic(icn)}<span class="x"><b>${label}</b>${hint ? `<span class="mute">${hint}</span>` : ""}</span>${on ? ic("check") : ""}</button>`;
+  const body = () => {
+    const x = st.apps.find(a => a.pkg === pkg) || {}, m = appsList.mode(pkg), lim = edit.appMin[pkg], nw = x.new && !edit.approved.includes(pkg);
+    const pre = (st.preinstalled || []).find(a => a.pkg === pkg), owner = !isBasic() && st.owner !== false, cc = owner ? canClear() : !!st.preinstalled, prot = x.protected;
+    const RAD = [["normal", "circle-check", t("normal")], ["allow", "star", t("allow")], ["limit", "timer", m === "limit" ? t("perDay", lim) : t("ap.limitDay")], ["block", "octagon-x", t("block")]];
+    const grp = edit.groups || [];
+    const more = [
+      nw ? act("new", "sparkles", t("permit"), t("newInst")) : "",
+      pre ? act("hide", "eye-off", t(edit.hidden.includes(pkg) ? "ap.unhide" : "ap.hide"), t("ap.hideD")) : "",
+      Array.isArray(edit.accPause) ? act("pause", "landmark", t("ap.pause"), t("ap.pauseD"), "", edit.accPause.includes(pkg)) : "",
+      act("hist", "history", t("ap.use")),
+      cc && !prot && !x.noClear ? act("clr", "eraser", t("ap.clr"), t("ap.clrD"), "bad") : "",
+      !kidOld("0.9.87") && !prot && !x.noClear ? act("rm", "trash-2", t("ap.rmBtn"), appsList.silent() ? "" : t("ap.needOk"), "bad") : ""].join("");
+    const lm = m === "limit" ? `<div class="aplm">${chipRow(MINS.map(n => chipBtn(`data-n="${n}"`, t("mins", n), lim === n)), { scroll: 1 })}<div class="row"><input id="apLm" type="number" min="1" max="1440" step="5" inputmode="numeric" placeholder="${esc(t("minPerDay"))}" aria-label="${esc(t("minPerDay"))}" style="width:9em"><button type="button" id="apLmOk" data-a="lm">${ic("circle-check")} ${t("apply")}</button></div></div>` : "";
+    return `${sec(t("ap.sh.rule"))}<div class="apg" role="radiogroup" aria-label="${esc(t("ap.sh.rule"))}">${RAD.map(([v, icn, l]) => `<button type="button" class="apo${m === v ? " on" : ""}" role="radio" aria-checked="${m === v}" data-m="${v}">${ic(icn)}<span class="x">${l}</span>${m === v ? ic("check") : ""}</button>${v === "limit" ? lm : ""}`).join("")}</div>
+      ${grp.length ? sec(t("ap.grpH")) + grp.map((g, i) => act("g" + i, "layout-grid", esc(g.name || "?"), "", "", (g.pkgs || []).includes(pkg))).join("") : ""}
+      ${sec(t("ap.sh.more"))}${more}`;
+  };
+  const x0 = st.apps.find(a => a.pkg === pkg);
+  sheet(`<div class="dp" role="dialog" aria-modal="true" aria-labelledby="askT"><div class="shh">${icon(x0)}<div class="sp" style="min-width:0"><h2 id="askT">${esc(x0.label)}</h2><span class="mute">${t("todayV", fmt(x0.ms))}</span></div><button type="button" class="close" id="askNo" aria-label="${esc(t("close"))}">${ic("x")}</button></div><div id="apS"></div></div>`, (pop, done) => {
+    const box = pop.querySelector("#apS");
+    const draw = focus => { box.innerHTML = body(); if (focus) { const f = box.querySelector(focus); if (f) f.focus(); } onChange && onChange(); };
+    const toggle = (k, v) => { const a = edit[k] || (edit[k] = []); const i = a.indexOf(v); i < 0 ? a.push(v) : a.splice(i, 1); changed(); };
+    box.onclick = e => {
+      const b = e.target.closest("button"); if (!b || !box.contains(b)) return;
+      const a = b.dataset.a;
+      if (b.dataset.m) { const v = b.dataset.m; appsList.setMode(pkg, v === "limit" ? (edit.appMin[pkg] || 30) : v); draw(`[data-m="${v}"]`); }
+      else if (b.dataset.n) { appsList.setMode(pkg, +b.dataset.n); draw(`[data-n="${b.dataset.n}"]`); }
+      else if (a === "lm") { const n = Math.round(+box.querySelector("#apLm").value); if (!(n >= 1 && n <= 1440)) return toast("warn|" + t("lim.range")); appsList.setMode(pkg, n); draw("#apLm"); }
+      else if (a === "new") { edit.approved.push(pkg); changed(); toast("ok|" + t("permitted")); draw(); }
+      else if (a === "hide") { toggle("hidden", pkg); draw('[data-a="hide"]'); }
+      else if (a === "pause") { toggle("accPause", pkg); draw('[data-a="pause"]'); }
+      else if (a && /^g\d+$/.test(a)) { const g = edit.groups[+a.slice(1)]; if (g) { g.pkgs = g.pkgs || []; const i = g.pkgs.indexOf(pkg); i < 0 ? g.pkgs.push(pkg) : g.pkgs.splice(i, 1); changed(); } draw(`[data-a="${a}"]`); }
+      else if (a === "hist") { done(true); lgDay = dkey(Date.now()); lgEv = "u:" + pkg; lgNEv = LG_PAGE; goTab("log"); }
+      else if (a === "clr") { const x = st.apps.find(y => y.pkg === pkg); done(true); cmd({ type: "clearData", pkg }, t("clean.cleared", x.label), [t("clean.askClear", x.label), t("delete"), true]).then(() => setTimeout(refresh, 2000)); }
+      else if (a === "rm") { const x = st.apps.find(y => y.pkg === pkg); done(true); appsList.rmMany([x]); }
+    };
+    box.innerHTML = body();
+  });
+};
 
 // Remote uninstall / install (commands appRemove, appGet, apkInstall; docs/protocol.md). Silent on Device Owner or basic + adb, else the child taps OK.
 appsList.silent = () => !!(st && (st.owner || (st.sh && st.sh.can)));
