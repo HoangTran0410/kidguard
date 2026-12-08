@@ -159,7 +159,9 @@ function serve(name) {
       if (a === "/logday") {   // one day of Nhật ký + app sessions (`use`): today 07:30 -> 16:20, the state's apps in turn
         const s = st(), day = u.searchParams.get("day") || "", apps = (s.apps || []).filter(x => x.ms > 0).slice(0, 6).map(x => x.pkg);
         const ses = []; for (let i = 0, t = 27000; t < 58800 && apps.length; i++) { const d = 60 + (i * 397) % 1500; ses.push([i % apps.length, t, t + d]); t += d + 120 + (i * 211) % 900; }
-        return json({ day, days: { [day]: (s.events || []).length + (s.log || []).length }, cut: false, ev: (s.events || []).slice().reverse(), lg: (s.log || []).slice().reverse(), use: { p: apps, s: ses } });
+        const y0 = new Date(Date.now() - 864e5).setHours(0, 0, 0, 0), d0 = new Date(day + "T00:00").getTime();   // bat: yesterday's curve moved to that day
+        const bat = batLogOf(40, false).filter(q => q[0] >= y0 && q[0] < y0 + 864e5).map(q => [q[0] - y0 + d0, q[1], q[2]]);
+        return json({ day, bat, days: { [day]: (s.events || []).length + (s.log || []).length }, cut: false, ev: (s.events || []).slice().reverse(), lg: (s.log || []).slice().reverse(), use: { p: apps, s: ses } });
       }
       if (a === "/stats") {   // kid >= 0.9.85: per-day stats, made up from the date (every 9th day has no data)
         if (name !== "bin") return json({ error: "nf" }, 404);

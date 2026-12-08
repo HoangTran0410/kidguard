@@ -320,6 +320,7 @@
     <string name="log_refused">%1$s không mở được vì đang bật %2$s (sửa: Luật → App không mở được, tick app này). Chữ đã thấy: "%3$s"</string>
     <string name="urg_menu">Mở gấp app</string>
     <string name="urg_off">Bố mẹ đã tắt Mở gấp app</string>
+    <string name="urg_loading">Đang tải danh sách app…</string>
     <string name="urg_pick">Cho app không mở được khi KidGuard đang bật. Hôm nay còn %1$d lần, mỗi lần tối đa %2$d phút. Bố mẹ sẽ được báo.</string>
     <string name="urg_refused">%1$s · không mở được</string>
     <string name="urg_confirm_title">Mở %1$s ngay?</string>

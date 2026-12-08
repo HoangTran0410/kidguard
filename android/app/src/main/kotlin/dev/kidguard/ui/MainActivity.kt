@@ -309,22 +309,35 @@ class MainActivity : Activity() {
     private fun askUrgent(pkg: String?) {
         if (!Urgent.on(this)) { Toasts.show(this, getString(R.string.urg_off), true); return }
         val app = applicationContext
+        // owner 2026-12-08 "load chậm, lag máy": the sheet opens at once with "loading"; rows go in 24 per frame and icons
+        // come from IconCache on its worker (was: wait for the list, then every getApplicationIcon on the main thread)
+        val sh = if (pkg == null) Sheet(this, ui2, getString(R.string.urg_menu)) else null
+        val wait = sh?.let { ui2.label(getString(R.string.urg_loading), 14f).apply { setPadding(dp(12), dp(8), dp(12), dp(8)) } }
+        if (sh != null) { sh.body.addView(ui2.label(getString(R.string.urg_pick, Urgent.left(this), UrgentLogic.WINDOW_MS / 60_000), 14f).apply { setPadding(dp(12), 0, dp(12), dp(8)) }); sh.body.addView(wait); sh.show() }
         Thread {
             val apps = runCatching { Urgent.apps(app) }.getOrDefault(emptyList())
             ui.post {
                 if (isFinishing || isDestroyed) return@post
-                val hit = pkg?.let { p -> apps.firstOrNull { it.pkg == p } }
-                if (hit != null) { confirmUrgent(hit); return@post }
-                val sh = Sheet(this, ui2, getString(R.string.urg_menu))
-                sh.body.addView(ui2.label(getString(R.string.urg_pick, Urgent.left(this), UrgentLogic.WINDOW_MS / 60_000), 14f).apply { setPadding(dp(12), 0, dp(12), dp(8)) })
-                val box = ui2.cardBox(4)
-                apps.forEach { a ->
-                    box.addView(ui2.listRow(if (a.refused) getString(R.string.urg_refused, a.label) else a.label, R.drawable.li_zap) { sh.dismiss(); confirmUrgent(a) }.apply {
-                        runCatching { packageManager.getApplicationIcon(a.pkg).apply { setBounds(0, 0, dp(28), dp(28)) } }.getOrNull()?.let { d ->
-                            val c = compoundDrawablesRelative; setCompoundDrawablesRelative(d, c[1], c[2], c[3]) }
-                    })
+                if (sh == null) {
+                    val hit = apps.firstOrNull { it.pkg == pkg }
+                    if (hit != null) confirmUrgent(hit) else askUrgent(null)
+                    return@post
                 }
-                sh.body.addView(box); sh.show()
+                sh.body.removeView(wait)
+                val box = ui2.cardBox(4); sh.body.addView(box)
+                val px = dp(28)
+                fun add(from: Int) {
+                    if (isFinishing || isDestroyed || !box.isAttachedToWindow && from > 0) return
+                    for (a in apps.subList(from, minOf(from + 24, apps.size))) {
+                        box.addView(ui2.listRow(if (a.refused) getString(R.string.urg_refused, a.label) else a.label, R.drawable.li_zap) { sh.dismiss(); confirmUrgent(a) }.apply {
+                            val row = this
+                            fun set(b: android.graphics.Bitmap) { val d = android.graphics.drawable.BitmapDrawable(resources, b).apply { setBounds(0, 0, px, px) }; val c = row.compoundDrawablesRelative; row.setCompoundDrawablesRelative(d, c[1], c[2], c[3]) }
+                            IconCache.peek(a.pkg, "", px, "round")?.let(::set) ?: IconCache.async(app, a.pkg, "", px, "round") { b -> if (b != null) set(b) }
+                        })
+                    }
+                    if (from + 24 < apps.size) box.post { add(from + 24) }
+                }
+                add(0)
             }
         }.start()
     }

@@ -78,15 +78,15 @@ document.addEventListener("click", e => { if (e.target.closest && e.target.close
     }
     return { rate: ms >= 36e5 ? lost / (ms / 36e5) : null, ch };
   }
-  const batChart = function (L, now) {
-    const W = 320, H = 150, l = 30, r = 8, top = 8, b = 22, x0 = new Date(now - 864e5).setHours(0, 0, 0, 0);
+  const batChart = function (L, now, x0 = new Date(now - 864e5).setHours(0, 0, 0, 0), one = false) {
+    const W = 320, H = 150, l = 30, r = 8, top = 8, b = 22;
     const X = t => l + (t - x0) / (now - x0) * (W - l - r), Y = p => top + (100 - p) / 100 * (H - top - b);
     let g = "";
     for (const p of [0, 50, 100]) g += `<line x1="${l}" x2="${W - r}" y1="${Y(p)}" y2="${Y(p)}" stroke="var(--line)"/><text x="${l - 4}" y="${Y(p) + 4}" text-anchor="end" font-size="10" fill="var(--mute)">${p}%</text>`;
     for (let d = new Date(x0); +d < now; d.setHours(d.getHours() + 6)) {
       const x = X(+d), h = d.getHours();
       if (h === 0) g += `<line x1="${x}" x2="${x}" y1="${top}" y2="${H - b}" stroke="var(--stroke2)" stroke-dasharray="3 3"/>`;
-      if (x < W - r - 12 && (h === 0 || x - X(x0) > 44)) g += `<text x="${x}" y="${H - 6}" text-anchor="${+d === x0 ? "start" : "middle"}" font-size="10" fill="var(--mute)">${h === 0 ? esc(t(+d < x0 + 864e5 ? "bat.yest" : "sel.r.today")) : h + "h"}</text>`;
+      if (x < W - r - 12 && (h === 0 || x - X(x0) > (one ? 20 : 60))) g += `<text x="${x}" y="${H - 6}" text-anchor="${+d === x0 ? "start" : "middle"}" font-size="10" fill="var(--mute)">${h === 0 ? (one ? "0h" : esc(t(+d < x0 + 864e5 ? "bat.yest" : "sel.r.today"))) : h + "h"}</text>`;
     }
     let band = "", path = "", bs = null;   // bs = start of the charging run being drawn (one rect per run)
     for (let i = 0; i < L.length; i++) {
@@ -101,26 +101,48 @@ document.addEventListener("click", e => { if (e.target.closest && e.target.close
       <path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
       <line id="batCur" y1="${top}" y2="${H - b}" stroke="var(--fg)" opacity="0" stroke-width="1"/><circle id="batDot" r="4" fill="var(--accent)" opacity="0"/></svg>`;
   }
+  // owner 2026-12-08 "xem ngày cũ hơn, reuse button bên lịch sử vị trí": dayBtn picks a day; today = live 2-day chart from
+  // state.batLog, an older day = that day 0h-24h from the phone's kghist.db (logday `bat`, LAN direct or relay POST + poll)
   const batSheet = function () {
     if (!st) return;
-    const L = Array.isArray(st.batLog) ? st.batLog.filter(q => Array.isArray(q) && q.length >= 3).sort((a, c) => a[0] - c[0]) : null;
-    const now = Math.max(Date.now(), L && L.length ? L[L.length - 1][0] : 0), bat = +st.battery;
-    const kv = (k, v) => `<div class="dvkv"><span>${k}</span><b>${v}</b></div>`;
-    let body;
-    if (!L) body = `<p class="mute">${ic("triangle-alert")} ${t("bat.old")}</p>`;
-    else if (L.length < 2) body = `<p class="mute">${t("bat.none")}</p>`;
-    else {
-      const s = batStats(L, now), c = s.ch, day0 = new Date(now).setHours(0, 0, 0, 0), at = v => (v < day0 ? t("bat.yest") + " " : "") + hhmm(v);
-      body = `${batChart(L, now)}<p class="mute" id="batTip" style="margin:4px 0 8px;min-height:1.4em;font-size:13px">${t("bat.tip")}</p>
-        ${s.rate != null ? kv(t("bat.rate"), t("bat.rateV", s.rate < 1 ? s.rate.toFixed(1) : Math.round(s.rate))) : ""}
-        ${c ? kv(t(c.on ? "bat.chNow" : "bat.chLast"), c.on ? t("bat.chSince", at(c.from), c.p0) : t("bat.chV", at(c.from), at(c.to), c.p0, c.p1)) : ""}
+    const k = cur, today = dkey(Date.now()), live = Array.isArray(st.batLog) ? st.batLog : null, cache = {};
+    let day = today, busy = "", err = "";
+    const kv = (a, v) => `<div class="dvkv"><span>${a}</span><b>${v}</b></div>`;
+    const clean = a => a.filter(q => Array.isArray(q) && q.length >= 3).sort((a, c) => a[0] - c[0]);
+    const oldest = st.hist && st.hist.oldest > 0 ? dkey(st.hist.oldest) : dkey(Date.now() - 6 * 864e5);
+    let L = null, now = 0, x0 = 0;
+    const body = () => {
+      const past = day !== today; L = past ? cache[day] : live && clean(live);
+      const d0 = new Date(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10)).getTime();
+      now = past ? new Date(d0).setDate(new Date(d0).getDate() + 1) : Math.max(Date.now(), L && L.length ? L[L.length - 1][0] : 0);
+      x0 = past ? d0 : new Date(now - 864e5).setHours(0, 0, 0, 0);
+      const pick = st.hist ? `<div style="margin:4px 0 8px">${dayBtn("bat", { sel: day, min: oldest < today ? oldest : today, max: today, nav: true, onPick: d => { day = d; draw(); } })}</div>` : "";
+      if (past && busy === day) return pick + `<p class="mute">${t("seen.wait")}</p>`;
+      if (past && err) return pick + `<p class="mute">${ic("triangle-alert")} ${esc(err)}</p>`;
+      if (!L) return pick + `<p class="mute">${ic("triangle-alert")} ${t("bat.old")}</p>`;
+      if (L.length < 2) return pick + `<p class="mute">${t(past ? "bat.noDay" : "bat.none")}</p>`;
+      const s = batStats(L, now), c = s.ch, day0 = new Date(now).setHours(0, 0, 0, 0), at = v => (!past && v < day0 ? t("bat.yest") + " " : "") + hhmm(v);
+      return `${pick}${batChart(L, now, x0, past)}<p class="mute" id="batTip" style="margin:4px 0 8px;min-height:1.4em;font-size:13px">${t("bat.tip")}</p>
+        ${s.rate != null ? kv(t("bat.rate"), t(past ? "bat.rateD" : "bat.rateV", s.rate < 1 ? s.rate.toFixed(1) : Math.round(s.rate))) : ""}
+        ${c ? kv(t(c.on && !past ? "bat.chNow" : "bat.chLast"), c.on && !past ? t("bat.chSince", at(c.from), c.p0) : t("bat.chV", at(c.from), at(c.to), c.p0, c.p1)) : ""}
         <p class="mute" style="font-size:12px">${ic("info")} ${t("bat.note")}</p>`;
-    }
-    sheet(`<div class="dp" role="dialog" aria-modal="true" aria-labelledby="askT">${sheetHead(st.charging ? "zap" : "battery-full", t("bat.h"))}
-      ${kv(t("bat.now"), bat + "% · " + t(st.charging ? "pc.charging" : "dv.notCharging"))}${body}</div>`, pop => {
-      const svg = pop.querySelector("#batSvg"); if (!svg || !L) return;
-      const tip = pop.querySelector("#batTip"), cur = pop.querySelector("#batCur"), dot = pop.querySelector("#batDot");
-      const vb = svg.viewBox.baseVal, x0 = new Date(now - 864e5).setHours(0, 0, 0, 0), l = 30, r = 8;
+    };
+    const load = async d => {
+      const alive = () => cur === k && day === d;
+      if (fxRelay(k)) {
+        let j = await call(k, "/logday", "POST", { day: d }); const asked = +j.asked || 0, fresh = x => x && (!asked || +x.at >= asked);
+        for (let i = 0; !fresh(j.logday) && i < 25 && alive(); i++) { await new Promise(r => setTimeout(r, 3000)); j = await call(k, "/logday?day=" + d).catch(() => ({})); }
+        if (!fresh(j.logday)) throw errOf("timeout", t("dv.old"));
+        return j.logday.bat || [];
+      }
+      return (await call(k, "/logday?day=" + d)).bat || [];
+    };
+    let box = null;
+    const wire = () => {
+      dpBind(box);
+      const svg = box.querySelector("#batSvg"); if (!svg || !L) return;
+      const tip = box.querySelector("#batTip"), cur = box.querySelector("#batCur"), dot = box.querySelector("#batDot");
+      const vb = svg.viewBox.baseVal, l = 30, r = 8;
       const show = e => {
         const bx = svg.getBoundingClientRect(), x = (e.clientX - bx.left) / bx.width * vb.width;
         const tm = x0 + (x - l) / (vb.width - l - r) * (now - x0);
@@ -134,7 +156,19 @@ document.addEventListener("click", e => { if (e.target.closest && e.target.close
         cur.setAttribute("x1", x); cur.setAttribute("x2", x); cur.setAttribute("opacity", .3);
       };
       svg.addEventListener("pointermove", show); svg.addEventListener("pointerdown", show);
-    });
+    };
+    const draw = () => {
+      if (!box || !box.isConnected) return;
+      if (day !== today && !cache[day] && busy !== day) {
+        busy = day; err = ""; const d = day;
+        load(d).then(a => { cache[d] = clean(a); }).catch(e => { if (day === d) err = e.message || String(e.raw || e); })
+          .finally(() => { if (busy === d) busy = ""; if (day === d) draw(); });
+      }
+      box.innerHTML = body(); wire();
+    };
+    const bat = +st.battery;
+    sheet(`<div class="dp" role="dialog" aria-modal="true" aria-labelledby="askT">${sheetHead(st.charging ? "zap" : "battery-full", t("bat.h"))}
+      ${kv(t("bat.now"), bat + "% · " + t(st.charging ? "pc.charging" : "dv.notCharging"))}<div id="batBox"></div></div>`, pop => { box = pop.querySelector("#batBox"); draw(); });
   }
   document.addEventListener("click", e => { if (e.target.closest && e.target.closest("#pcBat")) batSheet(); });
 }
