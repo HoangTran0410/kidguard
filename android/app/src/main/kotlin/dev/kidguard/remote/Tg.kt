@@ -465,7 +465,7 @@ object Tg {
         when {
             a0 == null -> {
                 val cur = TgLogic.modeLine(s.baseRules.mode, lang, now, ::hm, ::dm)
-                show((cur ?: TgLogic.s(lang, "modeNone")) + if (cur != null) "\n" + TgLogic.s(lang, "modeNone") else "", TgLogic.modeKb(lang, now, cur != null))
+                show(if (cur != null) cur + "\n" + TgLogic.s(lang, "modeSwap") else TgLogic.s(lang, "modeNone"), TgLogic.modeKb(lang, now, cur != null))
             }
             a0 == "off" -> {
                 if (TgLogic.modeLine(s.baseRules.mode, lang, now, ::hm, ::dm) == null) return show(TgLogic.s(lang, "modeNoneToCancel"), TgLogic.modeKb(lang, now, false))

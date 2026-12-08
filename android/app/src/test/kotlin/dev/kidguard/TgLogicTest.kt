@@ -431,4 +431,13 @@ class TgLogicTest {
         for (k in listOf("unusual", "watchOpen", "speed")) assertFalse(TgLogic.digestable("e:1", k, false))
         for (k in listOf("aUnusual", "aWatch", "aSpeed", "b.blockApp", "b.ignore", "b.report", "b.mode", "modeNow", "rpUse", "rpWd", "stKm")) assertNotEquals(TgLogic.s("vi", k), TgLogic.s("en", k))
     }
+
+    @org.junit.Test fun speedAlertRingsAndPassesQuietImportant() {
+        val imp = TgLogic.importance("speed", Events.important("speed"))
+        assertEquals("important", imp)
+        assertEquals(true, TgLogic.quietOk("important", imp))
+        assertEquals("info", TgLogic.importance("unusual", Events.important("unusual")))
+        assertFalse(TgLogic.quietOk("important", TgLogic.importance("watchOpen", Events.important("watchOpen"))))
+        assertNotEquals(TgLogic.s("vi", "modeSwap"), TgLogic.s("en", "modeSwap"))
+    }
 }

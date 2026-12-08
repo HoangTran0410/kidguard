@@ -1002,7 +1002,7 @@ secure page (the parent app's `127.0.0.1`, or the relay's https page). Listen on
   every request with buttons `ry:<id>:<min>` (bonus + `answer ok`) / `rn:<id>` (`answer` no), every event; a `tamper` event waits up
   to 10 s for its wrong-PIN photo and is sent as a photo.
   0.9.91 texts + buttons per kind (`TgLogic.alertText`): `unusual` ("YouTube hôm nay dùng 3h00, thường 20m") and `watchOpen` get buttons `an:<pkg>` (block, same answer text as a new-app block) / `ig` (ignore: buttons removed);
-  `speed` gets a Google Maps link to `lat,lng`; none of the three joins a "N new alerts" digest. Not IMPORTANT (silent, hidden by /quiet important).
+  `speed` gets a Google Maps link to `lat,lng`; none of the three joins a "N new alerts" digest. `speed` is IMPORTANT (rings, passes /quiet important: safety, 0.9.92); `unusual` / `watchOpen` are info (silent, hidden by /quiet important).
   Events (2026-11-20) come from the history sqlite (HistDb, the Nhật ký rows) with a row-id cursor `evAt` instead of `tgSeen`: sent in order, so a
   backlog of more than 50 (the prefs copy) is not lost; extras (`shot`) are read from the prefs copy by event id; a failure stops at that row (retry 30 s);
   the first tick after an update starts at the newest row. Check-ins are now written to HistDb too (they were prefs only).
