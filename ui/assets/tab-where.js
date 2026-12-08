@@ -112,13 +112,24 @@ function journey(pts, sp, home, isToday) {
   }).join("") + `</div>` + (sp.some(s => scrZone(s.lat, s.lon)) ? "" : `<p class="mute" style="margin:8px 0 0">${ic("lightbulb")} ${t("jr.tip")}</p>`);
 }
 // "Nơi hay đến" (owner 2026-12-08, like Google Maps Timeline's monthly summary): Tuần / Tháng, ‹ ›. Page only: stops of every day in the
-// range are clustered (150 m, or one saved zone = one place); per place total time, days visited, usual arrive / leave (median).
+// range are clustered (150 m, or one saved zone = one place); per place total time, days visited, usual time = journey.usual (busiest slots of the day).
 // Points: LAN = one /track?from=&to= per range (past ranges cached per kid), relay = the days already loaded + a button that loads
 // the missing days (2 at a time, into hd's per-day cache). journey.stat is pure (tested with node); journey.pl* draw + wire.
 journey.P = { m: "w", off: 0, rng: {}, ld: null };
 journey.range = (m, off) => { const n = new Date(), y = n.getFullYear(), mo = n.getMonth(), d = n.getDate() - (n.getDay() + 6) % 7; return m === "w" ? { a: new Date(y, mo, d + 7 * off).getTime(), b: new Date(y, mo, d + 7 * off + 7).getTime() } : { a: new Date(y, mo + off, 1).getTime(), b: new Date(y, mo + off + 1, 1).getTime() }; };
+// Usual time at a place (owner 2026-12-08: "ở nhà 10:22 - 15:24" was a median of arrive and leave mixing the night and the
+// evening stays): time spent per 15-min slot of the day, the longest run of slots (may wrap midnight) with >= half the busiest
+// slot's time. Returns minutes of the day {ar, lv}; ar > lv = across midnight.
+journey.usual = h => {
+  const mx = Math.max(...h), on = h.map(v => v > 0 && v >= mx / 2), N = h.length;
+  if (!mx) return { ar: 0, lv: 0 };
+  if (on.every(Boolean)) return { ar: 0, lv: 1440 };
+  let best = [0, 0], st = on.indexOf(false);
+  for (let j = 1, run = 0, from = 0; j <= N; j++) { const i = (st + j) % N; if (on[i]) { if (!run) from = i; run++; if (run > best[1]) best = [from, run]; } else run = 0; }
+  return { ar: best[0] * 15, lv: (best[0] + best[1]) % N * 15 };
+};
 journey.stat = (pts, a, b, zf) => {
-  const by = {}, med = v => { const s = v.slice().sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; }, pl = [], days = [];
+  const by = {}, pl = [], days = [];
   for (const p of pts) if (p[0] >= a && p[0] < b) (by[dkey(p[0])] = by[dkey(p[0])] || []).push(p);
   for (let T = a; T < b;) {
     const d = new Date(T), k = dkey(T), p = by[k] || []; T = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
@@ -126,14 +137,15 @@ journey.stat = (pts, a, b, zf) => {
     const sp = stopsOf(p); days.push({ k, km: km / 1000, ms: journey.mv(p, sp, false).ms, has: p.length > 1, d });
     for (const s of sp) {
       const z = zf(s.lat, s.lon); let c = pl.find(x => z ? x.z === z : !x.z && hav(x.lat, x.lon, s.lat, s.lon) <= 150);
-      if (!c) pl.push(c = { z, lat: s.lat, lon: s.lon, ms: 0, ds: new Set(), ar: [], lv: [], best: null });
-      const dur = s.end - s.start, m0 = new Date(s.start), m1 = new Date(s.end);
-      c.ms += dur; c.ds.add(k); c.ar.push(m0.getHours() * 60 + m0.getMinutes()); c.lv.push(m1.getHours() * 60 + m1.getMinutes());
+      if (!c) pl.push(c = { z, lat: s.lat, lon: s.lon, ms: 0, ds: new Set(), h: new Array(96).fill(0), best: null });
+      const dur = s.end - s.start;
+      c.ms += dur; c.ds.add(k);
+      for (let x = s.start; x < s.end;) { const m = new Date(x), i = m.getHours() * 4 + (m.getMinutes() / 15 | 0), nx = Math.min(s.end, new Date(m.getFullYear(), m.getMonth(), m.getDate(), m.getHours(), (i % 4 + 1) * 15).getTime()); c.h[i] += nx - x; x = nx; }
       if (!c.best || dur > c.best.ms) c.best = { ms: dur, k, t: s.start };
     }
   }
   const act = days.filter(x => x.has), tk = days.reduce((a, x) => a + x.km, 0), tm = days.reduce((a, x) => a + x.ms, 0);
-  return { days, n: act.length, km: tk, ms: tm, places: pl.sort((x, y) => y.ms - x.ms).slice(0, 5).map(c => ({ z: c.z, lat: c.lat, lon: c.lon, ms: c.ms, n: c.ds.size, ar: med(c.ar), lv: med(c.lv), best: c.best })) };
+  return { days, n: act.length, km: tk, ms: tm, places: pl.sort((x, y) => y.ms - x.ms).slice(0, 5).map(c => ({ z: c.z, lat: c.lat, lon: c.lon, ms: c.ms, n: c.ds.size, ...journey.usual(c.h), best: c.best })) };
 };
 journey.pool = r => { const P = journey.P, m = new Map(); allTrack().forEach(p => m.set(p[0], p)); const R = P.rng[cur.id + "|" + r.a]; if (R) R.pts.forEach(p => m.set(p[0], p)); return [...m.values()].sort((x, y) => x[0] - y[0]); };
 journey.plHtml = () => {
