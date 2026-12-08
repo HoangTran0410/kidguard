@@ -8,7 +8,7 @@ function dayLabel(k) { const td = dkey(Date.now()); return k === td ? t("today")
 // Shared day picker (the only one on the page: Lịch sử, Vị trí, Hôm nay chart, Nhật ký). cfg:
 //   sel "YYYY-MM-DD"; onPick(day); days: array of pickable days, OR min/max: every day in that range is pickable;
 //   counts {day: n}: a small number under each day; labels {day: "text"}: a small text under each day (km on Vị trí); nav: true adds ‹ › buttons that step to the previous / next pickable day.
-//   metrics [{id, icon, lbl: i18n key, v: {day: number}, cell(n) -> short text, tot(n) -> text}]: per-day values instead of labels;
+//   metrics [{id, icon, lbl: i18n key, v: {day: number}, cell(n) -> short text, tot(n) -> text, note?: one grey line}]: per-day values instead of labels;
 //   the month's total shows under the title, and with 2+ metrics a switch picks which one (kept per picker id in dayBtn.m).
 //   (owner 2026-12-08 "nút chuyển kiểu xem: quãng đường / thời gian, tổng dưới tháng; reuse ở màn khác")
 const dpOk = (c, k) => c.days.has(k) || !!(c.min && k >= c.min && k <= c.max);
@@ -44,7 +44,7 @@ function dpDraw() {
     cells.push(dpOk(c, k) ? `<button type="button" class="${n === 0 ? "" : "pri"}${k === c.sel ? " sel" : ""}" data-k="${k}" aria-label="${esc(new Date(dpM.y, dpM.m, d).toLocaleDateString(lang, { dateStyle: "long" }) + (n >= 0 ? " · " + n : lb ? " · " + lb : ""))}">${d}${cnt}</button>` : `<span class="mute" aria-disabled="true">${d}</span>`); }
   const mt = new Date(dpM.y, dpM.m, 1).toLocaleDateString(lang, { month: "long", year: "numeric" });
   pop.innerHTML = `<div class="dp"><div class="row"><button id="dpP" aria-label="${esc(t("dp.prev"))}">${ic("chevron-left")}</button><b class="sp" style="text-align:center">${esc(mt.charAt(0).toUpperCase() + mt.slice(1))}</b><button id="dpN" aria-label="${esc(t("dp.next"))}">${ic("chevron-right")}</button></div>
-    ${M ? `<div class="mute" style="text-align:center;margin-top:2px">${esc(t("dp.tot"))}: <b>${sum > 0 ? esc(M.tot(sum)) : "—"}</b></div>` : ""}
+    ${M ? `<div class="mute" style="text-align:center;margin-top:2px">${esc(t("dp.tot"))}: <b>${sum > 0 ? esc(M.tot(sum)) : "—"}</b></div>` : ""}${M && M.note ? `<div class="mute" style="text-align:center;font-size:13px">${ic("info")} ${esc(M.note)}</div>` : ""}
     ${ms.length > 1 ? `<div class="seg" role="tablist" style="margin:10px 0 0">${ms.map(x => `<button type="button" role="tab" data-dpm="${esc(x.id)}" aria-selected="${x === M}">${ic(x.icon)} ${esc(t(x.lbl))}</button>`).join("")}</div>` : ""}
     <div class="dpg">${t("wd").map(x => `<span class="mute">${x}</span>`).join("")}${cells.join("")}</div>
     <div class="row" style="margin-top:10px"><button id="dpT" class="sp">${ic("calendar")} ${t("today")}</button><button id="dpX">${ic("x")} ${t("close")}</button></div></div>`;
@@ -418,7 +418,7 @@ function whereTab(b) {
   const dur = n => { const m = Math.round(n / 60000); return m < 60 ? t("dp.m", m) : t("dp.hm", Math.floor(m / 60), String(m % 60).padStart(2, "0")); };
   const kmT = n => n.toLocaleString(lang, { maximumFractionDigits: n < 10 ? 1 : 0 }) + " km";
   const mets = [{ id: "km", icon: "route", lbl: "dp.km", v: kmV, cell: n => n >= 0.05 ? kmT(n) : "", tot: kmT }];
-  if (Object.values(mvV).some(x => x > 0)) mets.push({ id: "mv", icon: "clock", lbl: "dp.mv", v: mvV, cell: n => n >= 60000 ? dur(n) : "", tot: fmt });
+  if (Object.values(mvV).some(x => x > 0)) mets.push({ id: "mv", icon: "clock", lbl: "dp.mv", v: mvV, cell: n => n >= 60000 ? dur(n) : "", tot: fmt, note: nw && kidOld("0.9.89") ? t("dp.mvOld") : "" });
   journey.P.mets = mets;   // the Nơi hay đến picker shows the same per-day values
   if (nw) for (const k in T.days) if (k < yest && T.days[k].km >= 0.05) kmL[k] = hd.km(T.days[k].km);
   const oldest = nw ? [...Object.keys(T.days), st.hist.oldest > 0 ? dkey(st.hist.oldest) : today, ...keys].sort()[0] : "";
