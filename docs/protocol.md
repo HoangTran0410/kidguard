@@ -955,6 +955,12 @@ secure page (the parent app's `127.0.0.1`, or the relay's https page). Listen on
   mid-clip = nothing sent. /files (buttons `f:<id>` ->
   sendDocument, <= 50 MB) ; a document sent to the bot (<= 20 MB) is saved like a LAN upload (Download/KidGuard) /help /unlink.
   Rule edits go through `Guard.setRules` with `rev = max(now, rev + 1)`, so the page sees them as a newer rules object.
+  0.9.91: `/report` (read-only, menu button): this week (Monday..today) against last week from the page's own data (`HistDb.statsRange` days + `HistDb.trackDays`):
+  screen time total + per day + avg/day with the % change vs last week's avg, top 3 apps, avg unlocks/day, earliest / latest use, km + time moving, blocks / requests
+  (`TgLogic.report`, pure). `/mode` (panel, `Tg.runMode`): shows the running / planned timed mode (`rules.mode`, "Đang: Ốm tới 20:00" / "Đã hẹn: Nghỉ hè 1/6–31/8"); buttons `c:mode off`
+  (rules `mode` removed) and `c:mode <sick|weekend|school|exams|summer|trip> 0|1` = the page's built-in template (same fields: limit, bedtime, schedules; the parent's own templates live in the
+  browser, not on the phone) laid over the rules until 20:00 tonight (0, only while > 10 min ahead) or tomorrow (1); no date picking, no planned `from` from Telegram. Edits go through `editRules2` + `z:` Undo like /pause.
+  `/status` adds the lines that apply: mode, unlocks today, km + time moving today.
 - Buttons (TgLogic.menu/sub/statusKb/replyKb): /menu = inline panel of every command; callback data `c:<command line>` runs it,
   `n:<panel>` (main, bonus, pause, limit, bed, rec, clip) swaps the panel in place (editMessageText), `r:status` refreshes /status in place.
   A persistent reply keyboard (Status, Location, More time, Lock, Menu) is sent on /start, /help and link; its labels (vi or en) map back
@@ -995,6 +1001,8 @@ secure page (the parent app's `127.0.0.1`, or the relay's https page). Listen on
 - Alerts, every Guard tick, each id once (`tgSeen`, last 80, SOS and requests only; linking a chat marks the past as seen): every SOS (+ location),
   every request with buttons `ry:<id>:<min>` (bonus + `answer ok`) / `rn:<id>` (`answer` no), every event; a `tamper` event waits up
   to 10 s for its wrong-PIN photo and is sent as a photo.
+  0.9.91 texts + buttons per kind (`TgLogic.alertText`): `unusual` ("YouTube hôm nay dùng 3h00, thường 20m") and `watchOpen` get buttons `an:<pkg>` (block, same answer text as a new-app block) / `ig` (ignore: buttons removed);
+  `speed` gets a Google Maps link to `lat,lng`; none of the three joins a "N new alerts" digest. Not IMPORTANT (silent, hidden by /quiet important).
   Events (2026-11-20) come from the history sqlite (HistDb, the Nhật ký rows) with a row-id cursor `evAt` instead of `tgSeen`: sent in order, so a
   backlog of more than 50 (the prefs copy) is not lost; extras (`shot`) are read from the prefs copy by event id; a failure stops at that row (retry 30 s);
   the first tick after an update starts at the newest row. Check-ins are now written to HistDb too (they were prefs only).
@@ -1014,7 +1022,7 @@ secure page (the parent app's `127.0.0.1`, or the relay's https page). Listen on
 - DO storage: `tg` = `{chat, name, lang, at}` (linked), `tgCode` = `{code, exp, name, lang}` (pending), `tgSeen` = last 50 event ids sent.
 - On every `sync` with a state, the same moments as FCM, each id once (own dedupe list, <= 5 per sync, a retry never double-sends):
   `sos` < 6 h, `requests` < 1 h, events < 1 h of kind `newApp` or `tamper`. Plain text, no buttons; kid name + kind (+ minutes), no location,
-  note or app name. Telegram answers 403 (bot blocked) = unlinked.
+  note or app name. 0.9.91: also kinds `unusual`, `watchOpen`, `speed` with the event's own text (<= 200 chars, to Telegram only: FCM still gets kind only) + a Google Maps link for `speed`; the 5-per-sync cap and `tgSeen` are shared. Telegram answers 403 (bot blocked) = unlinked.
 
 ## App icons (v0.5)
 - LAN: `GET /api/icon?pkg=<pkg>&k=<token>` -> 96 px PNG drawn by the phone.
@@ -1128,7 +1136,7 @@ Rules, NEW optional fields (phone ignores bad entries; limits enforced on the ph
     Doppler speed (`Location.getSpeed()`), never the distance between points; a fix counts only with accuracy <= 30 m and (API 26+) speed accuracy <= 2 m/s. History fixes come once per
     `trackMin` step, too rare for 3 in a row, so one good fix over the limit starts a GPS burst (<= 20 s, 1 Hz) and the alert needs 3 good fixes in a row over the limit
     (`SpeedLogic`). Fix without speed: 2-point speed only when the two fixes are 5..60 s apart, minus both accuracy radii (a lower bound). At most one alert per 30 min.
-    Needs `trackMin` > 0. Alert only: nothing to undo on release. Not IMPORTANT (FCM / log; the Telegram worker lists only `newApp` / `tamper`).
+    Needs `trackMin` > 0. Alert only: nothing to undo on release. Not IMPORTANT (FCM / log; Telegram: phone bot and the worker send it with a map link since 0.9.91).
   - `tsDown` / `tsUp`: "Tailscale mất kết nối <n> phút (<lý do>)" once per outage after >= 3 min down while Tailscale is expected on
     (keep-alive or set up by us) and was seen connected at least once; "Tailscale đã có lại sau <n> phút" when it returns (only after a
     `tsDown`). Log only: no Telegram / FCM / parent-app notification (`Events.NO_PUSH`, worker `pushNew`, `CheckJob`).
@@ -1819,7 +1827,7 @@ when pairing their own phone (`/api/pair`), so it follows the parent from previe
   Alert only: nothing to undo on release. `unusualAlert` bool (0.9.90, default true): event `unusual` once per app per day for an app used
   >= 3x its average of the previous 7 days (stored `use` rows, days without data = 0) and >= 60 min today, or an app first installed today and
   used > 30 min (`UnusualLogic`). Both events carry `pkg`; `unusual` also `ms` (today) and `avg` (7-day average ms); `text` is the human line.
-  Not in the AI-locked list: an AI may edit them. Relay: normal events, same FCM / Telegram path as `newApp` (FCM only; the Telegram worker lists `newApp` / `tamper`).
+  Not in the AI-locked list: an AI may edit them. Relay: normal events, same FCM / Telegram path as `newApp` (the Telegram worker also sends `unusual` / `watchOpen` / `speed` since 0.9.91).
   `urgentOpen` bool (0.9.82, default true): the child may "Mở gấp app" on the KidGuard screen / the "won't open" notification:
   the picked app is laid over `accPause` / `devPause` / `tcpPause` / `vpnPause` (effective rules only, never the base the page edits)
   for 30 min, 2 a day, never a blocked app, a browser, a launcher, an app store, Settings or KidGuard. Off = an open window ends at once.

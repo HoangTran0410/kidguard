@@ -1568,12 +1568,12 @@ export class Kid {
     const tg = await this.s.get("tg");
     if (!tg || !tg.chat) return;
     const seen = (await this.s.get("tgSeen")) || [];
-    const fresh = ev.filter(e => !seen.includes(e.eid) && (e.kind !== "ev" || e.ek === "newApp" || e.ek === "tamper")).slice(0, 5);
+    const fresh = ev.filter(e => !seen.includes(e.eid) && (e.kind !== "ev" || e.ek === "newApp" || e.ek === "tamper" || (TG_TEXT.has(e.ek) && e.tx))).slice(0, 5);
     if (!fresh.length) return;
     await this.s.put("tgSeen", [...seen, ...fresh.map(e => e.eid)].slice(-50));   // before sending: a retry must not double-notify
     const m = TGM[tg.lang] || TGM.vi;
     for (const e of fresh) {
-      const st = await tgSend(this.env, tg.chat, e.kind === "sos" ? m.sos(tg.name) : e.kind === "req" ? m.req(tg.name, e.min) : e.ek === "tamper" ? m.tamper(tg.name) : m.newApp(tg.name));
+      const st = await tgSend(this.env, tg.chat, e.kind === "sos" ? m.sos(tg.name) : e.kind === "req" ? m.req(tg.name, e.min) : e.ek === "tamper" ? m.tamper(tg.name) : TG_TEXT.has(e.ek) ? m.alert(tg.name, e.tx, e.ll) : m.newApp(tg.name));
       if (st === 403) { await this.s.delete(["tg", "tgCode"]); return; }   // the parent blocked the bot: unlink
     }
   }
@@ -1619,7 +1619,8 @@ export class Kid {
     for (const s of Array.isArray(state.sos) ? state.sos : []) if (s && now - +s.t < 6 * 3600e3) ev.push({ kind: "sos", eid: "s:" + s.id, t: +s.t });
     for (const r of Array.isArray(state.requests) ? state.requests : []) if (r && now - +r.t < 3600e3) ev.push({ kind: "req", eid: "r:" + r.id, t: +r.t, min: +r.min || 0, app: r.kind === "app" });
     for (const e of Array.isArray(state.events) ? state.events : []) if (e && now - +e.t < 3600e3 && /^[\w-]{1,24}$/.test(String(e.id)) && e.kind !== "tsDown" && e.kind !== "tsUp" && e.kind !== "histImport")   // Tailscale drop / return: log only, no push
-      ev.push({ kind: "ev", eid: "e:" + e.id, t: +e.t, ek: String(e.kind || "").slice(0, 12) });   // no text / zone name to Google
+      ev.push({ kind: "ev", eid: "e:" + e.id, t: +e.t, ek: String(e.kind || "").slice(0, 12),   // no text / zone name to Google (fcmNew picks its own fields)
+        ...(TG_TEXT.has(e.kind) ? { tx: String(e.text || "").replace(/[\u0000-\u001f]/g, " ").slice(0, 200), ...(e.kind === "speed" && Number.isFinite(+e.lat) && Number.isFinite(+e.lng) && Math.abs(+e.lat) <= 90 && Math.abs(+e.lng) <= 180 ? { ll: +e.lat + "," + +e.lng } : {}) } : {}) });   // 0.9.91: the text of these goes to Telegram only
     if (!ev.length) return nf;
     // Telegram beside FCM, not before it: a slow Telegram API must not hold the SOS push (review 2026-11-18)
     const tg = this.tgNew(ev).catch(e => console.log("tg", String(e)));
@@ -1742,12 +1743,14 @@ async function fcmSend1(env, token, data, ttl, collapse) {
 
 // ---- Telegram alerts (optional; secret TG_BOT = bot token from @BotFather; TG_URL (var, tests only) overrides https://api.telegram.org) ----
 // Text only, no location / note / app names: the same facts FCM carries, plus the kid's name the parent page sent when linking.
+const TG_TEXT = new Set(["unusual", "watchOpen", "speed"]);   // events whose own text goes to Telegram (0.9.91)
 const TGM = {
   vi: {
     sos: n => `SOS: ${n} vừa bấm nút SOS! Mở KidGuard để xem vị trí.`,
     req: (n, min) => `${n} xin thêm ${min ? min + " phút" : "thời gian"}. Mở KidGuard để duyệt.`,
     newApp: n => `${n}: có app mới được cài trên máy.`,
     tamper: n => `${n}: có người thử can thiệp vào cài đặt máy.`,
+    alert: (n, tx, ll) => `${n}: ${tx}` + (ll ? `\nhttps://maps.google.com/?q=${ll}` : ""),
     quiet: (n, min) => `${n}: máy con im lặng ${min} phút. Có thể hết pin, tắt máy, mất mạng, hoặc KidGuard bị buộc dừng (mở lại KidGuard trên máy con).`,
     back: n => `${n}: máy con đã kết nối lại.`,
     on: (n, id) => `Đã bật báo qua Telegram cho ${n}. Để huỷ: gửi /stop_${id} hoặc bấm "Huỷ liên kết" trên trang KidGuard.`,
@@ -1759,6 +1762,7 @@ const TGM = {
     req: (n, min) => `${n} asks for ${min ? min + " more minutes" : "more time"}. Open KidGuard to answer.`,
     newApp: n => `${n}: a new app was installed on the phone.`,
     tamper: n => `${n}: someone tried to tamper with the phone's settings.`,
+    alert: (n, tx, ll) => `${n}: ${tx}` + (ll ? `\nhttps://maps.google.com/?q=${ll}` : ""),
     quiet: (n, min) => `${n}: the kid's phone has been quiet for ${min} minutes. Flat battery, switched off, no internet, or KidGuard was force-stopped (open KidGuard on the kid's phone).`,
     back: n => `${n}: the kid's phone is back online.`,
     on: (n, id) => `Telegram alerts are on for ${n}. To stop: send /stop_${id} or press "Unlink" on the KidGuard page.`,
