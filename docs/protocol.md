@@ -107,7 +107,7 @@ leftMs apps rules location lan relay log`), plus:
   "limitMin": 120,                 // NEW: today's limit in minutes incl. bonus (0 = none)
   "pairUntil": 1793940898493,      // v0.9.2: an opened pairing window (openPairing / PIN on the child) closes at this ms; 0 = closed (also before the first pairing)
   "apps": [{"pkg":"…","label":"…","ms":0,"blocked":"new|…|null","suspended":true,"protected":false,
-            "new": true}],         // NEW "new": installed after setup and not approved. With rules.monitor, "blocked" is always null (nothing enforced)
+            "new": true, "inst": 0, "upd": 0, "ver": "1.2"}],   // 0.9.88: inst / upd = first install / last update (ms), ver = versionName (absent if none). NEW "new": installed after setup and not approved. With rules.monitor, "blocked" is always null (nothing enforced)
   "wouldBlock": {"pkg": "reason"}, // v0.9.11: what decide() computed but did not enforce (same reasons as apps[].blocked); {} unless rules.monitor
   "history": [                     // NEW: last 7 days before today, newest first
     {"day": "2026-11-05", "ms": 5400000, "top": [{"pkg":"…","label":"…","ms":1200000}]}   // top: up to 5

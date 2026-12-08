@@ -514,6 +514,14 @@ class Guard : Service() {
         if (!Usage.granted(this)) return null   // not cached: sizes show as soon as usage access is granted
         return sizes(pkg)[0].takeIf { it >= 0 }
     }
+    /** App info for the page's "Thông tin app" (0.9.88): install / update time (ms) and version name; hourly cache with the sizes. */
+    private var piCache = HashMap<String, Array<Any>>(); private var piAt = 0L
+    @Synchronized private fun pkgInfo(pkg: String, now: Long): Array<Any>? {
+        if (now - piAt > 3_600_000L) { piCache = HashMap(); piAt = now }
+        piCache[pkg]?.let { return it }
+        val i = runCatching { packageManager.getPackageInfo(pkg, 0) }.getOrNull() ?: return null
+        return arrayOf<Any>(i.firstInstallTime, i.lastUpdateTime, (i.versionName ?: "").take(30)).also { piCache[pkg] = it }
+    }
     @Synchronized private fun sizes(pkg: String): IntArray = mbCache.getOrPut(pkg) { Policy.sizesMb(this, pkg) ?: intArrayOf(-1, 0) }
     @Synchronized private fun cacheMb(pkg: String, now: Long): Int = if (sizeMb(pkg, now) == null) 0 else sizes(pkg)[1]
     @Synchronized private fun forgetSize(pkg: String) { mbCache.remove(pkg) }
@@ -551,7 +559,7 @@ class Guard : Service() {
         val never = Policy.neverHide(this, prot)
         apps.entries.sortedByDescending { use.ms[it.key] ?: 0 }.forEach { (p, label) ->
             list.put(JSONObject().put("pkg", p).put("label", label.take(40)).put("ms", use.ms[p] ?: 0).put("mb", sizeMb(p, now) ?: JSONObject.NULL)
-                .also { o -> cacheMb(p, now).takeIf { it > 0 }?.let { o.put("cache", it) }; if (!Debloat.canClear(p, packageName, never)) o.put("noClear", true) }
+                .also { o -> cacheMb(p, now).takeIf { it > 0 }?.let { o.put("cache", it) }; if (!Debloat.canClear(p, packageName, never)) o.put("noClear", true) ; pkgInfo(p, now)?.let { i -> o.put("inst", i[0]).put("upd", i[1]); if ((i[2] as String).isNotEmpty()) o.put("ver", i[2]) } }
                 .put("blocked", want[p] ?: JSONObject.NULL).put("suspended", p in susp).put("protected", p in prot).put("new", p in newApps)
                 .also { o -> Health.appFields(p, store, o) })
         }
