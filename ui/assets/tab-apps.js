@@ -176,6 +176,7 @@ appsList.sheet = (pkg, onChange) => {
       canHide ? act("hide", "eye-off", t(edit.hidden.includes(pkg) ? "ap.unhide" : "ap.hide"), t("ap.hideD")) : "",
       Array.isArray(edit.accPause) && !noWss ? act("pause", "landmark", t(dev ? "ap.pauseAcc" : "ap.pauseBoth"), t(dev ? "ap.pauseAccD" : "ap.pauseBothD") + back, "", edit.accPause.includes(pkg)) : "",
       dev && !noWss ? act("pdev", "terminal", t("ap.pauseDev"), t("ap.pauseDevD") + back, "", edit.devPause.includes(pkg)) : "",
+      Array.isArray(edit.watchApps) && !prot ? act("watch", "eye", t("ap.watch"), t("ap.watchD"), "", edit.watchApps.includes(pkg)) : "",
       !kidOld("0.9.87") && !prot ? act("play", "external-link", t("ap.openPlay"), t("ap.playUp")) : "",
       act("info", "info", t("ap.info")),
       act("hist", "history", t("ap.use")),
@@ -200,6 +201,7 @@ appsList.sheet = (pkg, onChange) => {
       else if (a === "new") { edit.approved.push(pkg); changed(); toast("ok|" + t("permitted")); draw(); }
       else if (a === "hide") { toggle("hidden", pkg); draw('[data-a="hide"]'); }
       else if (a === "pause") { toggle("accPause", pkg); draw('[data-a="pause"]'); }
+      else if (a === "watch") { toggle("watchApps", pkg); draw('[data-a="watch"]'); }
       else if (a === "pdev") { toggle("devPause", pkg); draw('[data-a="pdev"]'); }
       else if (a === "info") { view = "info"; draw('[data-a="back"]'); }
       else if (a === "back") { view = "main"; draw('[data-a="info"]'); }

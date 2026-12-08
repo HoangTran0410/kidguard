@@ -93,7 +93,8 @@ Order of writes (first writer wins, `p !in out`):
   - `locate()` (Guard.kt) every 15 min and on `locate`/SOS/check-in commands -> pref `loc` (last fix) + zone events (only if fix < 10 min old, acc <= 300 m).
   - `trackFix(trackMin)` every `trackMin` (0 = off): one fix (30 s, 75 s with no validated internet), fallback last-known < 2x interval -> `Store.addTrack` (Store.kt; stores if moved >= 30 m or gap elapsed, `Track.gapFor`; NO age / count cap since 2026-12-07: rows go to `HistDb` table `trk`, newest point in pref `trackLast`; state `track` = today + yesterday). Old pref `track` is moved into the table once. Storage guard / export / import / clear: protocol "History storage".
 - `fixProviders` (`LocPace.providers`): fused+gps (API 31+) else network+gps together; a coarse (> 150 m) first answer waits for gps, a fix older than 2 min is dropped (cached Wi-Fi fix offline), timeout 30 s online / 75 s offline (2026-11-23, Wi-Fi-only phone); listeners always removed (no leaked GPS).
-- Zones: `Store.zoneFix` (Store.kt) in/out sets in pref `zin`; baseline after zone list change.
+- Zones: `Store.zoneFix` (Store.kt) in/out sets in pref `zin`; baseline after zone list change. Wi-Fi (0.9.90): `Guard.zoneWifi` every tick + `Guard.zoneFix` read `DeviceInfo.bssidNow`; `WifiZoneLogic.inside` decides (listed BSSID = in; no fix = unchanged).
+- Speed alert (0.9.90): `Guard.trackFix` -> `speedCheck`: a good fix over `speedAlert` starts a <= 20 s GPS burst; `SpeedLogic.confirmed` (3 good readings) -> `Store.speedEvent` (cooldown pref `speedAt`, 30 min).
 
 ### 1.7 Device restrictions (Policy.apply) + release undo
 

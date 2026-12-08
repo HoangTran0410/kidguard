@@ -200,11 +200,14 @@ function ruleSecs(r) {
       ${chipRow(t("wd").map((n, d) => chipBtn(`data-day="${d + 1}"`, n, (x.days || []).includes(d + 1))), { style: "margin:8px 0" })}
       <div class="row"><span class="row tm">${t("from")} <input type="time" id="f-ss${i}" data-f="start" aria-label="${esc(t("start"))}" value="${esc(x.start)}"> ${t("to")} <input type="time" id="f-se${i}" data-f="end" aria-label="${esc(t("end"))}" value="${esc(x.end)}"></span><span class="sp"></span><button class="bad" data-del="${i}">${ic("trash-2")} ${t("delete")}</button></div><div data-sw>${timeWarn(x, x.on, true)}</div></div>`).join("") || (st && st.timetable ? "" : `<p class="mute">${ic("inbox")} ${t("sch.none")}</p>`)}
     <button id="addSch">${ic("plus")} ${t("sch.add")}</button>`),
-    zone: secP("r-zone", "map-pin", t("zone.h"), t("sd.zone"), C.zone, `    ${r.zones.map((z, i) => `<div class="sch zrow" data-z="${i}"><span class="ib">${ic("map-pin")}</span><span class="x"><b>${esc(z.name || t("zone.newName"))}</b><span class="mute">${t("zone.r")} ${+z.r || 150} m${zoneOk(z) ? "" : " · " + t("zone.badCoord")}</span></span><button data-zedit="${i}">${ic("map")} ${t("zone.editB")}</button><button class="bad" data-zdel="${i}" aria-label="${esc(t("delete"))}">${ic("trash-2")}</button></div>`).join("") || `<p class="mute">${ic("inbox")} ${t("zone.none")}</p>`}
+    zone: secP("r-zone", "map-pin", t("zone.h"), t("sd.zone"), C.zone, `    ${r.zones.map((z, i) => `<div class="sch zrow" data-z="${i}"><span class="ib">${ic("map-pin")}</span><span class="x"><b>${esc(z.name || t("zone.newName"))}</b><span class="mute">${t("zone.r")} ${+z.r || 150} m${(z.wifi || []).length ? " · " + ic("wifi") + " " + z.wifi.length : ""}${zoneOk(z) ? "" : " · " + t("zone.badCoord")}</span></span><button data-zedit="${i}">${ic("map")} ${t("zone.editB")}</button><button class="bad" data-zdel="${i}" aria-label="${esc(t("delete"))}">${ic("trash-2")}</button></div>`).join("") || `<p class="mute">${ic("inbox")} ${t("zone.none")}</p>`}
     <button id="addZone" ${r.zones.length >= 10 ? "disabled" : ""}>${ic("plus")} ${t("zone.add")}</button>
     <p class="mute">${ic("lightbulb")} ${t("zone.tip")}</p>`),
     trk: secP("r-trk", "route", t("trk.h"), t("sd.trk"), C.trk, `    <select id="f-tm" aria-label="${esc(t("trk.h"))}">${[0, 1, 5, 10, 15, 30, 60].map(v => `<option value="${v}" ${r.trackMin === v ? "selected" : ""}>${v ? fmt(v * 60000) : t("off")}</option>`).join("")}${[0, 1, 5, 10, 15, 30, 60].includes(r.trackMin) ? "" : `<option selected value="${r.trackMin}">${fmt(r.trackMin * 60000)}</option>`}</select>
-    <p class="mute">${ic("map")} ${t("trk.tip")}</p>`),
+    <p class="mute">${ic("map")} ${t("trk.tip")}</p>
+    <label for="f-spd" style="display:block;margin-top:12px">${ic("gauge")} ${t("spd.h")}</label>
+    <select id="f-spd" style="width:100%;margin:6px 0 0">${[0, 40, 60, 80].map(v => `<option value="${v}" ${(r.speedAlert | 0) === v ? "selected" : ""}>${v ? t("spd.kmh", v) : t("off")}</option>`).join("")}${[0, 40, 60, 80].includes(r.speedAlert | 0) ? "" : `<option selected value="${r.speedAlert | 0}">${t("spd.kmh", r.speedAlert | 0)}</option>`}</select>
+    <p class="mute">${ic("lightbulb")} ${t("spd.tip")}${r.trackMin ? "" : " " + t("spd.needTrk")}</p>`),
     more: secP("r-more", "construction", t("more.h"), t("sd.more"), C.more, `    ${gateNote("block")}<label for="f-bn" style="display:block">${ic("package")} ${t("ni.h")}</label><select id="f-bn" style="width:100%;margin:6px 0 0">${[["off", "ni.off", 0], ["ask", "ni.ask", !feat("block").ok], ["none", "ni.none", isBasic()]].map(([v, k, dis]) => `<option value="${v}" ${(r.noInstall ? "none" : r.blockNew ? "ask" : "off") === v ? "selected" : ""} ${dis && !(v === "none" ? r.noInstall : v === "ask" && r.blockNew && !r.noInstall) ? "disabled" : ""}>${t(k)}</option>`).join("")}</select>
     ${canFeat("lockLocation") ? "" : gateNote("lockLocation")}<div class="${canFeat("lockLocation") ? "" : "gated"}"><label class="row" style="margin-top:8px"><input type="checkbox" id="f-ll" ${r.lockLocation ? "checked" : ""}><span class="sp">${ic("map-pin")} ${t("more.loc")}</span></label></div>
     <div class="${isBasic() ? "gated" : ""}"><label class="row" style="margin-top:8px"><input type="checkbox" id="f-na" ${r.noAirplane ? "checked" : ""}><span class="sp">${ic("plane")} ${t("more.air")}</span></label></div>${moreOwnerNote(r)}
@@ -255,7 +258,7 @@ function monWould() {   // monitor only: what strict mode would block right now 
 function rulesTab(b) {
   const r = edit, S = ruleRows(ruleSecs(r)), segs = [["time", "timer", t("rules.segTime")], ["safe", "shield", t("rules.segSafe")]];
   b.innerHTML = `<div class="rtop"><span class="sp"></span><button type="button" class="pill" id="tplOpen" aria-haspopup="dialog">${ic("layers")} ${t("tpl.apply")}</button></div>
-    ${modeAlive(r.mode) ? `<div class="alert warn" id="modeBar" style="font-weight:400;margin-bottom:10px">${ic("timer")} <b>${esc(t("md.on", r.mode.name, modeEnd(r.mode.until)))}</b><p class="mute" style="margin:4px 0 8px">${t("md.back")}</p><button type="button" class="bad" id="modeEnd">${ic("x")} ${t("md.end")}</button></div>` : ""}
+    ${modeAlive.planned(r.mode) ? `<div class="alert warn" id="modeBar" style="font-weight:400;margin-bottom:10px">${ic("calendar")} <b>${esc(t("md.plan", r.mode.name, dm(dkey(r.mode.from)), dm(dkey(r.mode.until - 36e5))))}</b><p class="mute" style="margin:4px 0 8px">${t("md.pback")}</p><button type="button" class="bad" id="modeEnd">${ic("x")} ${t("cancel")}</button></div>` : modeAlive(r.mode) ? `<div class="alert warn" id="modeBar" style="font-weight:400;margin-bottom:10px">${ic("timer")} <b>${esc(t("md.on", r.mode.name, modeEnd(r.mode.until)))}</b><p class="mute" style="margin:4px 0 8px">${t("md.back")}</p><button type="button" class="bad" id="modeEnd">${ic("x")} ${t("md.end")}</button></div>` : ""}
     <div class="card" id="monCard"><label class="row"><input type="checkbox" id="f-mon" ${r.monitor ? "checked" : ""}><span class="sp">${ic("eye")} <b>${t("mon.h")}</b></span></label>
     <p class="mute">${t("mon.p")}</p>${r.monitor ? `<p class="mute" id="monWould">${monWould()}</p>` : ""}</div>
     <div id="rsx">${segs.map(([id, i, n]) => secGrp(n, RSEG[id].map(k => S[k]))).join("")}</div>`;
@@ -370,6 +373,7 @@ function rulesWire(b, r) {
   tt.wire(r);
   $("#addSch").onclick = () => { r.schedules.push({ name: t("sch.class"), on: true, days: [1, 2, 3, 4, 5], start: "07:00", end: "11:30" }); changed(); render(); };
   $("#f-tm").onchange = e => { r.trackMin = +e.target.value; changed(); };
+  if ($("#f-spd")) $("#f-spd").onchange = e => { r.speedAlert = +e.target.value; changed(); };
   $("#f-bn").onchange = e => { const v = e.target.value; r.blockNew = v !== "off"; r.noInstall = v === "none"; changed(); };
   $("#f-ll").onchange = e => { r.lockLocation = e.target.checked; changed(); };
   $("#f-na").onchange = e => { r.noAirplane = e.target.checked; changed(); };
@@ -414,6 +418,7 @@ function rulesWire(b, r) {
   b.querySelectorAll("[data-bne]").forEach(x => x.onchange = () => { const i = +x.dataset.bne, y = b.querySelector(`[data-bns="${i}"]`); bedSet(i, y && y.value, x.value); });
   $("#f-om").onchange = e => { r.oneMore = e.target.checked; changed(); };
   if ($("#f-urg")) $("#f-urg").onchange = e => { r.urgentOpen = e.target.checked; changed(); };
+  if ($("#f-unu")) $("#f-unu").onchange = e => { r.unusualAlert = e.target.checked; changed(); };
   $("#f-lost").onchange = e => { r.lostOn = e.target.checked; changed(); render(); };
   $("#f-lostL").onchange = e => { r.lostLock = e.target.checked; changed(); };
   $("#f-lostR").onchange = e => { r.lostRing = e.target.checked; changed(); };
@@ -468,6 +473,7 @@ function bankBox(r) {
     <button class="btn" id="bk-add" type="button">${t("bank.add")}</button></div><p class="mute" id="bk-err" hidden>${t("bank.bad")}</p>
     <div class="row" style="margin-top:8px"><button class="sp" id="bk-exp" type="button">${ic("clipboard-copy")} ${t("bank.exp")}</button><button class="sp" id="bk-imp" type="button">${ic("clipboard-paste")} ${t("bank.imp")}</button></div>
     ${typeof r.urgentOpen === "boolean" ? `<label class="row" style="margin-top:12px"><input type="checkbox" id="f-urg" ${r.urgentOpen ? "checked" : ""}><span class="sp">${ic("zap")} ${t("urg.on")}<br><span class="mute">${t("urg.hint")}</span></span></label>` : ""}
+    ${typeof r.unusualAlert === "boolean" ? `<label class="row" style="margin-top:12px"><input type="checkbox" id="f-unu" ${r.unusualAlert ? "checked" : ""}><span class="sp">${ic("flame")} ${t("unu.on")}<br><span class="mute">${t("unu.hint")}</span></span></label>` : ""}
     <details style="margin-top:10px"><summary>${t("bank.how")}</summary><ul class="bkhow">${how.map(x => `<li>${x}</li>`).join("")}</ul></details>
     ${st.bankList ? `<p class="mute keep">${pendHtml("bklist", bankListHtml)}</p>` : ""}`;
 }

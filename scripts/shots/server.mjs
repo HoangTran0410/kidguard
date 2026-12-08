@@ -170,7 +170,7 @@ function serve(name) {
           const i = Math.round(d.getTime() / U.d), wk = (d.getDay() + 6) % 7 >= 5; if (i % 9 === 0) continue;
           const h = Array.from({ length: 24 }, (_, x) => x < 7 ? 0 : x === 7 ? 12 : x < 14 ? (wk ? 18 : 3) + (i * x) % 7 : x < 17 ? 8 + (i + x) % 9 : x < 20 ? 14 + (i * x) % 11 : x < 22 ? 12 + (i % 5) * 4 : x === 22 ? (i % 3 ? 6 : 0) + (i % 4) * 3 : 0);
           const ms = h.reduce((a, b) => a + b, 0) * 6e4, apps = {}; pk.forEach((p, j) => { apps[p] = Math.round(ms / [2.2, 4, 6, 9, 14, 30][j]); });
-          days.push({ d: d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"), ms, apps, h, first: 420 + (i % 5) * 12, last: 1230 + (i % 6) * 10, blk: i % 4 === 0 ? 0 : (i * 7) % 9, req: i % 3, reqOk: i % 3 === 2 ? 1 : 0, bat: { chg: 60 + (i % 5) * 20, low: i % 7 === 0 ? 1 : 0, min: 9 + (i % 6) * 4 } });
+          days.push({ d: d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"), ms, apps, h, first: 420 + (i % 5) * 12, unl: 30 + (i * 7) % 40, last: 1230 + (i % 6) * 10, blk: i % 4 === 0 ? 0 : (i * 7) % 9, req: i % 3, reqOk: i % 3 === 2 ? 1 : 0, bat: { chg: 60 + (i % 5) * 20, low: i % 7 === 0 ? 1 : 0, min: 9 + (i % 6) * 4 } });
         }
         return json({ days });
       }

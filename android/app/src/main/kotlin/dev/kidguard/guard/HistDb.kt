@@ -266,10 +266,22 @@ object HistDb {
         val ap = JSONObject(); u.apps.entries.filter { it.value > 0 }.sortedByDescending { it.value }.forEach { ap.put(it.key, it.value) }
         return JSONObject().put("ms", u.ms).put("apps", ap).put("h", JSONArray(u.h.toList()))
             .put("first", if (u.first < 0) JSONObject.NULL else u.first).put("last", if (u.last < 0) JSONObject.NULL else u.last)
+            .apply { if (u.unl >= 0) put("unl", u.unl) }
     }
     private fun computeUse(app: Context, from: Long, to: Long): HistLogic.DayUse {
         val keep = useKeep ?: { p -> p != app.packageName }
-        return HistLogic.dayUse(Usage.sessions(app, from, to), from, to, keep)
+        val u = HistLogic.dayUse(Usage.sessions(app, from, to), from, to, keep)
+        return HistLogic.DayUse(u.ms, u.apps, u.h, u.first, u.last, Usage.unlocks(app, from, to))
+    }
+
+    /** Sum of every app's ms over the 7 local days before [today], from the stored `use` rows: pkg -> average ms per day ([UnusualLogic.avgMs]). */
+    fun useAvg(ctx: Context, today: String, now: Long, tz: TimeZone = TimeZone.getDefault()): Map<String, Long> {
+        val lo = HistLogic.dayKey(Usage.midnightAgo(UnusualLogic.DAYS, now), tz)
+        val sum = HashMap<String, Long>()
+        db(ctx).rawQuery("SELECT j FROM use WHERE d >= ? AND d < ?", arrayOf(lo, today)).use { c ->
+            while (c.moveToNext()) runCatching { val ap = JSONObject(c.getString(0)).optJSONObject("apps") ?: return@runCatching; for (k in ap.keys()) sum[k] = (sum[k] ?: 0L) + ap.optLong(k) }
+        }
+        return sum.mapValues { UnusualLogic.avgMs(it.value) }
     }
 
     /**
@@ -297,7 +309,7 @@ object HistDb {
     }
 
     /**
-     * `GET /api/stats?from=&to=` (also the relay `logday` answer): `{"days": [{d, ms, apps, h, first, last, blk, req, reqOk, bat?: {chg, low, min}}]}` oldest first,
+     * `GET /api/stats?from=&to=` (also the relay `logday` answer): `{"days": [{d, ms, apps, h, first, last, unl?, blk, req, reqOk, bat?: {chg, low, min}}]}` oldest first,
      * local days [fromDay, toDay] (<= [HistLogic.MAX_STATS_DAYS]), only days with any data; today live from UsageStats. Null = bad range.
      * SQL by day range: `use` rows, the log kinds counted, the battery points streamed.
      */
@@ -324,7 +336,7 @@ object HistDb {
             if (k < fromDay || k > toDay) continue   // a battery hop at the edge
             val u = days[k]; val n = cnt[k]; val bd = bat[k]
             out.put(JSONObject().put("d", k).put("ms", u?.optLong("ms") ?: 0L).put("apps", u?.optJSONObject("apps") ?: JSONObject())
-                .put("h", u?.optJSONArray("h") ?: JSONArray(List(24) { 0 })).put("first", u?.opt("first") ?: JSONObject.NULL).put("last", u?.opt("last") ?: JSONObject.NULL)
+                .put("h", u?.optJSONArray("h") ?: JSONArray(List(24) { 0 })).put("first", u?.opt("first") ?: JSONObject.NULL).put("last", u?.opt("last") ?: JSONObject.NULL).put("unl", u?.opt("unl") ?: JSONObject.NULL)
                 .put("blk", n?.blk ?: 0).put("req", n?.req ?: 0).put("reqOk", n?.reqOk ?: 0)
                 .apply { if (bd != null) put("bat", JSONObject().put("chg", bd.chg).put("low", bd.low).put("min", bd.min)) })
         }

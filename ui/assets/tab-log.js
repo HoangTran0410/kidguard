@@ -225,6 +225,13 @@ repTab.old = b => {
     <div class="card"><h2>${ic("flame")} ${t("topApps")}</h2>${st.apps.filter(x => x.ms > 60000).slice(0, 12).map(appRow).join("") || emptyBox("sprout", t("none"))}</div></div>`;
   drawHist();
 };
+// extra rows of the bedtime card: earliest / latest use, unlocks per day, days used after bedtime (last use > the bedtime start, 23:00 without a rule)
+repTab.sleep = (cu, fa, la, hm) => {
+  // no separate "late nights" line: the card's "Sau 22h · N đêm" line already says it (two lines disagreed, owner shot 2026-12-08)
+  const un = cu.filter(x => x.unl != null && +x.unl > 0), hh = v => hm(v % 1440);
+  return `${fa.length ? `<div class="mute" style="margin-top:6px">${ic("sun")} ${t("sx.ext", hh(Math.min(...fa)), hh(Math.max(...la)))}</div>` : ""}
+    ${un.length ? `<div class="mute" style="margin-top:6px">${ic("lock-open")} ${t("sx.unl", Math.round(un.reduce((s, x) => s + +x.unl, 0) / un.length))}</div>` : ""}`;
+};
 repTab.html = (X, g, all) => {
   const WD = t("wd"), by = {}, hm = v => String(Math.floor(v / 60)).padStart(2, "0") + ":" + String(Math.round(v % 60)).padStart(2, "0");
   all.forEach(x => { by[x.d] = x; });
@@ -252,7 +259,7 @@ repTab.html = (X, g, all) => {
   const fa = cu.filter(x => x.first != null).map(x => +x.first), la = cu.filter(x => x.last != null).map(x => +x.last), mean = A => A.reduce((s, v) => s + v, 0) / A.length;
   const night = x => (x.h ? (+x.h[22] || 0) + (+x.h[23] || 0) : 0), nn = cu.filter(x => night(x) >= 5).length;
   out += card("moon", t("sx.sleep"), `<div class="row" style="gap:24px;flex-wrap:wrap"><div><div class="sxn">${fa.length ? hm(mean(fa)) : "—"}</div><div class="mute">${t("sx.first")}</div></div><div><div class="sxn">${la.length ? hm(mean(la)) : "—"}</div><div class="mute">${t("sx.last")}</div></div></div>
-    ${bars("night", night, v => fmt(v * 60000))}${line("night", `${t("sx.late", fmt(avgOf(cu, night) * 60000))} · ${t("sx.nights", nn)}`)}`);
+    ${bars("night", night, v => fmt(v * 60000))}${line("night", `${t("sx.late", fmt(avgOf(cu, night) * 60000))} · ${t("sx.nights", nn)}`)}${repTab.sleep(cu, fa, la, hm)}`);
   // 3 heat map: average minutes per weekday + hour over the range
   const cnt = [0, 0, 0, 0, 0, 0, 0], H = [0, 1, 2, 3, 4, 5, 6].map(() => new Array(24).fill(0));
   cu.forEach(x => { if (!x.h) return; const r = dayIdx(x.d); cnt[r]++; for (let i = 0; i < 24; i++) H[r][i] += +x.h[i] || 0; });

@@ -144,6 +144,10 @@
     <string name="ev_usage_off">Usage access was turned off: time limits can\'t be counted</string>
     <string name="log_new_app">New app: %1$s</string>
     <string name="ev_new_app">Installed %1$s</string>
+    <string name="ev_unusual">%1$s: %2$s today, usually %3$s</string>
+    <string name="ev_unusual_new">%1$s: installed today, already %2$s</string>
+    <string name="ev_watch_open">Opened %1$s</string>
+    <string name="ev_speed">Moving at %1$d km/h or more (limit %2$d)</string>
     <string name="log_suspended">Locked: %1$s (%2$s)</string>
     <string name="log_unsuspended">Unlocked: %1$s</string>
     <string name="log_would_block">Monitor only, would lock: %1$s (%2$s)</string>

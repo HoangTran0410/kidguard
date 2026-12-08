@@ -118,7 +118,11 @@ object HistLogic {
     const val MAX_STATS_DAYS = 400
     const val STATS_RELAY_BYTES = 150_000   // the worker keeps <= 160 KB per answer
     /** One day of use: [ms] total of the counted apps, [apps] pkg -> ms, [h] minutes per local hour (24), [first] / [last] = minutes since midnight of the first start / last end (-1 = no use). */
-    class DayUse(val ms: Long, val apps: Map<String, Long>, val h: IntArray, val first: Int, val last: Int)
+    class DayUse(val ms: Long, val apps: Map<String, Long>, val h: IntArray, val first: Int, val last: Int, val unl: Int = -1)   // unl = unlocks (0.9.90), -1 = unknown
+
+    const val EV_SCREEN_ON = 15; const val EV_KEYGUARD_HIDDEN = 18
+    /** Unlocks of a day from its usage event types: KEYGUARD_HIDDEN (API 28+); a phone without a lock screen sends none, so SCREEN_INTERACTIVE counts instead. */
+    fun unlockCount(types: List<Int>): Int = types.count { it == EV_KEYGUARD_HIDDEN }.let { if (it > 0) it else types.count { t -> t == EV_SCREEN_ON } }
 
     /** Sessions clipped to [from, to) -> [DayUse]; only packages [keep] says yes to count (the kid's own apps, never the protected ones). Hours run from [from], the 24th takes the rest of a 25 h day. */
     fun dayUse(ses: List<UsageStatsLogic.Ses>, from: Long, to: Long, keep: (String) -> Boolean): DayUse {

@@ -49,8 +49,9 @@ data class Chore(val id: String, val name: String, val min: Int) {
 }
 
 /** A place the parent is told about when the child arrives / leaves (circle of [r] metres). */
-data class Zone(val id: String, val name: String, val lat: Double, val lng: Double, val r: Int) {
+data class Zone(val id: String, val name: String, val lat: Double, val lng: Double, val r: Int, val wifi: List<String> = emptyList()) {   // wifi (0.9.90): BSSIDs that mean "inside" (WifiZoneLogic)
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("lat", lat).put("lng", lng).put("r", r)
+        .also { if (wifi.isNotEmpty()) it.put("wifi", JSONArray(wifi)) }
 
     companion object {
         const val MAX = 10
@@ -60,7 +61,8 @@ data class Zone(val id: String, val name: String, val lat: Double, val lng: Doub
             val lat = o.optDouble("lat", Double.NaN); val lng = o.optDouble("lng", Double.NaN)
             val r = o.optInt("r", 0)
             if (!id.matches(ID) || name.isEmpty() || lat.isNaN() || lng.isNaN() || lat !in -90.0..90.0 || lng !in -180.0..180.0 || r !in 50..2000) return null
-            return Zone(id, name, lat, lng, r)
+            val wifi = o.optJSONArray("wifi")?.let { a -> WifiZoneLogic.cleanList((0 until a.length()).map { a.optString(it, "") }) } ?: emptyList()
+            return Zone(id, name, lat, lng, r, wifi)
         }
     }
 }
@@ -135,10 +137,12 @@ object Totp {
  * A timed mode (0.9.22, "Sick day until 20:00"): [over] is a partial rules JSON (only [OVER_KEYS]) laid over the base rules
  * while now < [until] (epoch ms: timezone-free, so it ends at the same instant on the phone and on the parent's screen).
  * The phone reverts by itself, offline: [Rules.effective] ignores an expired mode, the tick drops it from the stored rules.
+ * 0.9.90 [from] (epoch ms, 0 = already on): a planned mode ("Summer 1/6 - 31/8") changes nothing before it; the tick re-applies the policy at [from].
  */
-data class Mode(val name: String, val until: Long, val over: JSONObject) {
-    fun active(nowMs: Long) = nowMs < until
-    fun toJson(): JSONObject = JSONObject().put("name", name).put("until", until).put("rules", over)
+data class Mode(val name: String, val until: Long, val over: JSONObject, val from: Long = 0) {
+    fun active(nowMs: Long) = nowMs in from until until
+    fun expired(nowMs: Long) = nowMs >= until
+    fun toJson(): JSONObject = JSONObject().put("name", name).put("until", until).put("rules", over).also { if (from > 0) it.put("from", from) }
 
     companion object {
         const val NAME_MAX = 24
@@ -154,7 +158,8 @@ data class Mode(val name: String, val until: Long, val over: JSONObject) {
             val src = o.optJSONObject("rules") ?: JSONObject()
             val over = JSONObject()
             OVER_KEYS.forEach { k -> if (src.has(k)) over.put(k, src.get(k)) }
-            return Mode(name, until, over)
+            val from = o.optLong("from", 0).takeIf { it in 1 until until } ?: 0   // a bad / later-than-until start = start now
+            return Mode(name, until, over, from)
         }
     }
 }
@@ -228,6 +233,9 @@ data class Rules(
     val lostPhone: String = "",              // number to call, LOST_PHONE_MAX
     val lostLock: Boolean = true,            // 0.9.21 lost mode locks the phone (+ message card) on enter and every unlock
     val lostRing: Boolean = true,            // 0.9.21 lost mode rings 5 min every 15 min (locating is always on)
+    val watchApps: Set<String> = emptySet(),   // 0.9.90 apps the parent is told about the first time the child opens them each day (event `watchOpen`); alert only, nothing to undo on release
+    val speedAlert: Int = 0,                 // 0.9.90 km/h, 0 = off: event `speed` after 3 good GPS fixes in a row over it (SpeedLogic); alert only, nothing to undo on release
+    val unusualAlert: Boolean = true,        // 0.9.90 event `unusual`: an app far above its 7-day average / a new app used a lot (UnusualLogic)
     val urgentOpen: Boolean = true,          // 0.9.82 the child may open an app urgently, protection paused while it is open (Urgent, 2/day, parent told)
     val msgs: List<String> = emptyList(),    // 0.9.21 the parent's own quick messages (page + watch), MSGS_MAX x MSG_MAX
     val mode: Mode? = null,                  // 0.9.22 timed mode: overrides for a while, then gone by itself (see Mode)
@@ -239,7 +247,8 @@ data class Rules(
      */
     fun effective(nowMs: Long): Rules {
         val m = mode ?: return this
-        if (!m.active(nowMs) || m.over.length() == 0) return copy(mode = null)
+        if (m.expired(nowMs) || m.over.length() == 0) return copy(mode = null)
+        if (!m.active(nowMs)) return this   // planned, not started: the base rules, the mode stays stored
         val j = toJson(persist = true)
         j.remove("mode")
         m.over.keys().forEach { k -> j.put(k, m.over.get(k)) }
@@ -275,7 +284,7 @@ data class Rules(
         .put("lockInfo", JSONObject().put("msg", lockMsg).put("contact", lockContact)).put("blockNote", blockNote)
         .put("launcher", launcher.toJson()).put("monitor", monitor).put("kidClean", kidClean)
         .put("passUntil", passUntil).put("bedByDay", JSONArray(bedByDay)).put("oneMore", oneMore)
-        .put("lostOn", lostOn).put("lostMsg", lostMsg).put("lostPhone", lostPhone).put("lostLock", lostLock).put("lostRing", lostRing).put("urgentOpen", urgentOpen)
+        .put("lostOn", lostOn).put("lostMsg", lostMsg).put("lostPhone", lostPhone).put("lostLock", lostLock).put("lostRing", lostRing).put("watchApps", JSONArray(watchApps.sorted())).put("unusualAlert", unusualAlert).put("urgentOpen", urgentOpen).put("speedAlert", speedAlert)
         .put("msgs", JSONArray(msgs)).put("watch", watch.toJson())
         .also { if (mode != null) it.put("mode", mode.toJson()) }
         .also { if (persist) it.put("pinHash", pinHash).put("pinSalt", pinSalt) }
@@ -381,6 +390,9 @@ data class Rules(
                 msgs = o.optJSONArray("msgs").strings().map { Notes.clean(it, MSG_MAX) }.filter { it.isNotBlank() }.distinct().take(MSGS_MAX),
                 lostLock = o.optBoolean("lostLock", true),
                 lostRing = o.optBoolean("lostRing", true),
+                watchApps = o.optJSONArray("watchApps").strings(),
+                unusualAlert = o.optBoolean("unusualAlert", true),
+                speedAlert = SpeedLogic.clean(o.optInt("speedAlert", 0)),
                 urgentOpen = o.optBoolean("urgentOpen", true),
                 blockNew = o.optBoolean("blockNew", false),
                 approved = o.optJSONArray("approved").strings(),

@@ -138,6 +138,10 @@
     <string name="ev_usage_off">Quyền theo dõi giờ dùng bị tắt: không tính được giới hạn giờ</string>
     <string name="log_new_app">Cài mới: %1$s</string>
     <string name="ev_new_app">Đã cài %1$s</string>
+    <string name="ev_unusual">%1$s: hôm nay %2$s, thường %3$s</string>
+    <string name="ev_unusual_new">%1$s: mới cài hôm nay, đã dùng %2$s</string>
+    <string name="ev_watch_open">Con mở %1$s</string>
+    <string name="ev_speed">Con đang đi từ %1$d km/h trở lên (giới hạn %2$d)</string>
     <string name="log_suspended">Tạm khoá: %1$s (%2$s)</string>
     <string name="log_unsuspended">Mở lại: %1$s</string>
     <string name="log_would_block">Chỉ theo dõi, đáng lẽ khoá: %1$s (%2$s)</string>

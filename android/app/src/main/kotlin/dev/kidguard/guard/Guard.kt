@@ -285,7 +285,13 @@ class Guard : Service() {
         if (!force && !screenOn && now - lastFullTick < 60_000) return
         lastFullTick = now
         // timed mode over: drop it from the stored rules (enforcement already ignored it from the second it ended)
-        store.baseRules.let { b -> if (b.mode != null && !b.mode.active(now)) setRules(b.copy(mode = null, rev = maxOf(b.rev + 1, now))) }
+        store.baseRules.let { b ->
+            if (b.mode != null && b.mode.expired(now)) setRules(b.copy(mode = null, rev = maxOf(b.rev + 1, now)))
+            else {   // a planned mode starts: the enforced rules changed without a setRules, so re-apply the policy once
+                val on = b.mode?.active(now) == true
+                if (on != modeLive) { modeLive = on; if (::work.isInitialized) work.post { runCatching { Policy.apply(this, store.rules) } } }
+            }
+        }
         val r = store.rules
         val (apps, prot) = Policy.cached(this)
         val use = runCatching { Usage.today(this, now) }.onFailure { optFail("usage", it) }.getOrNull() ?: Usage.Today(emptyMap(), null)
@@ -309,6 +315,7 @@ class Guard : Service() {
         val slow = LocPace.slow(stillRuns, motionArmed)
         opt("track") { if (r.trackMin > 0 && now - lastTrackTry >= LocPace.trackEveryMs(r.trackMin, slow) - 5_000L) { lastTrackTry = now; trackFix(r.trackMin) } }
         opt("location") { keepLocation(r) }
+        opt("zoneWifi") { zoneWifi(r) }
         // usage access: reported once per revoke (persisted, so a process restart while revoked does not repeat it), the child is asked to turn it back on
         if (!Usage.granted(this)) {
             if (!store.usageOffRaised && store.knownApps != null) {   // before the first app scan (fresh setup) nothing is raised yet; retried next tick
@@ -394,6 +401,7 @@ class Guard : Service() {
         } }
         opt("history") { if (now - store.historyAt > 3_600_000) store.saveHistory(history(now, apps.keys, prot, apps), now) }
         opt("histUse") { HistDb.useTick(this, now, apps.keys, prot) }   // yesterday's screen time into kghist.db (kind `use`), once a day
+        opt("alerts") { alerts(r, use, apps, prot, today, now) }
         opt("update") { Update.maybe(this, r, now) }
         opt("uiPack") { UiServe.hub(this).let { h -> if (r.autoUpdate && now - h.lastCheck > 6 * 3_600_000L) h.checkAsync(0) } }   // the page (UI pack): ETag check, a few hundred bytes when nothing changed
         opt("bankList") { BankList.maybe(this, now) }
@@ -537,6 +545,33 @@ class Guard : Service() {
     }
 
     /** Battery <= 15 % unplugged: one event, armed again at >= 30 %. */
+    /**
+     * Parent alerts of 0.9.90 ([UnusualLogic]): `watchOpen` (a watched app comes to the front, first time today) every tick,
+     * `unusual` (7-day average x3 / new app) every 5 min. Once per app per day ([Store.alertDone]); the day's mark is set before the event.
+     */
+    private var unusualAt = 0L
+    private fun alerts(r: Rules, use: Usage.Today, apps: Map<String, String>, prot: Set<String>, today: String, now: Long) {
+        if (store.released) return
+        UnusualLogic.watchHit(r.watchApps, use.current, store.alertDone("watch", today))?.let { p ->
+            store.alertMark("watch", today, setOf(p))
+            store.appEvent("watchOpen", p, -1, -1, R.string.ev_watch_open, apps[p] ?: p)
+        }
+        if (!r.unusualAlert || now - unusualAt < 300_000L) return
+        unusualAt = now
+        val ms = use.ms.filter { it.key in apps.keys && it.key !in prot }
+        val done = store.alertDone("unusual", today)
+        val cand = UnusualLogic.installCandidates(ms, done)
+        if (ms.none { it.value >= UnusualLogic.MIN_MS && it.key !in done } && cand.isEmpty()) return
+        val mid = Usage.midnight(now)
+        val fresh = cand.filter { (pkgInfo(it, now)?.get(0) as? Long ?: 0L) >= mid }.toSet()
+        for (h in UnusualLogic.pick(ms, HistDb.useAvg(this, today, now), fresh, done)) {
+            store.alertMark("unusual", today, setOf(h.pkg))
+            val l = apps[h.pkg] ?: h.pkg
+            if (h.installed) store.appEvent("unusual", h.pkg, h.todayMs, h.avgMs, R.string.ev_unusual_new, l, UnusualLogic.dur(h.todayMs))
+            else store.appEvent("unusual", h.pkg, h.todayMs, h.avgMs, R.string.ev_unusual, l, UnusualLogic.dur(h.todayMs), UnusualLogic.dur(h.avgMs))
+        }
+    }
+
     private fun batteryCheck() {
         val bm = getSystemService(BatteryManager::class.java) ?: return
         val pct = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
@@ -549,8 +584,69 @@ class Guard : Service() {
     /** A new location fix: zone in / out events. */
     private fun zoneFix(lat: Double, lng: Double, acc: Float) {
         val z = store.rules.zones
-        if (z.isEmpty() || acc > 300f) return   // a cell-tower fix (km off) would fake "left Home"
-        if (store.zoneFix(z, lat, lng).isNotEmpty()) { store.log(R.string.log_zone); relay?.kick() }
+        if (z.isEmpty()) return
+        val wifi = if (z.any { it.wifi.isNotEmpty() }) WifiZoneLogic.matched(z, DeviceInfo.bssidNow(this)) else emptySet()
+        val gps = acc <= 300f   // a cell-tower fix (km off) would fake "left Home": then only the Wi-Fi can speak
+        if (!gps && wifi.isEmpty()) return
+        if (store.zoneFix(z, if (gps) lat else null, if (gps) lng else null, wifi).isNotEmpty()) { store.log(R.string.log_zone); relay?.kick() }
+    }
+
+    /** Every tick: connected to a zone's Wi-Fi the child is not yet "in" = zoneIn now, no GPS fix needed. Leaving the Wi-Fi does nothing here. */
+    private fun zoneWifi(r: Rules) {
+        if (r.zones.none { it.wifi.isNotEmpty() }) return
+        val hit = WifiZoneLogic.matched(r.zones, DeviceInfo.bssidNow(this))
+        if (hit.isEmpty() || store.zoneInside().containsAll(hit)) return
+        if (store.zoneFix(r.zones, null, null, hit).isNotEmpty()) { store.log(R.string.log_zone); relay?.kick() }
+    }
+
+    private var speedPrev: Location? = null
+    private var speedBusy = false
+
+    /** One reading in km/h of [l] (Doppler first, then the 2-point fallback against [prev]), null = proves nothing. */
+    private fun speedOf(l: Location, prev: Location?): Double? {
+        val spAcc = if (Build.VERSION.SDK_INT >= 26 && l.hasSpeedAccuracy()) l.speedAccuracyMetersPerSecond else null
+        if (l.hasSpeed()) return SpeedLogic.fixKmh(true, l.speed, l.hasAccuracy(), l.accuracy, spAcc)
+        if (prev == null || !l.hasAccuracy() || !prev.hasAccuracy() || l.accuracy > SpeedLogic.MAX_ACC_M || prev.accuracy > SpeedLogic.MAX_ACC_M) return null
+        return SpeedLogic.pairKmh(prev.time, prev.latitude, prev.longitude, prev.accuracy, l.time, l.latitude, l.longitude, l.accuracy)
+    }
+
+    /**
+     * Speed alert (rule `speedAlert`). The history fixes come once per step (1 to 60 min, 5 by default), too rare to see 3 in
+     * a row, so one good fix over the limit starts a short GPS burst (<= 20 s, 1 Hz, removed at the end) and the alert needs 3 good
+     * fixes in a row over the limit. At most one alert per 30 min. Alert only: nothing to undo on release.
+     */
+    @SuppressLint("MissingPermission")
+    private fun speedCheck(l: Location) {
+        val lim = store.rules.speedAlert
+        val prev = speedPrev
+        speedPrev = l
+        if (lim <= 0 || speedBusy || !SpeedLogic.due(store.speedAlertAt, System.currentTimeMillis()) || !locPermOk()) return
+        val first = speedOf(l, prev)
+        if (!SpeedLogic.candidate(lim, first)) return
+        val lm = getSystemService(LocationManager::class.java) ?: return
+        if (!lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) return
+        speedBusy = true
+        val reads = mutableListOf<Double?>(first); val fixes = mutableListOf(l)
+        lateinit var li: LocationListener; lateinit var stop: Runnable
+        fun end() { work.removeCallbacks(stop); runCatching { lm.removeUpdates(li) }; speedBusy = false }
+        stop = Runnable { end() }
+        li = object : LocationListener {
+            override fun onLocationChanged(n: Location) {
+                // the pair fallback needs a fix 5 s or more behind: the newest burst fix that old (or the history fix)
+                val back = fixes.lastOrNull { n.time - it.time >= SpeedLogic.PAIR_MIN_MS }
+                reads += speedOf(n, back); fixes += n
+                if (SpeedLogic.confirmed(lim, reads)) {
+                    end()
+                    store.speedAlertAt = System.currentTimeMillis()
+                    store.speedEvent(SpeedLogic.alertKmh(reads), lim, n.latitude, n.longitude); relay?.kick()
+                }
+            }
+            @Deprecated("old API levels still call it") override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+            override fun onProviderEnabled(provider: String) {}
+            override fun onProviderDisabled(provider: String) {}
+        }
+        runCatching { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000L, 0f, li, work.looper) }.onFailure { speedBusy = false; return }
+        work.postDelayed(stop, SpeedLogic.BURST_MS)
     }
 
     private fun state(r: Rules, apps: Map<String, String>, prot: Set<String>, use: Usage.Today, want: Map<String, String>, would: Map<String, String>,
@@ -744,6 +840,7 @@ class Guard : Service() {
 
     private val rulesLock = Any()
     /** [by] = the parent who changed them (relay `rules.by`), shown in the log line. */
+    private var modeLive = false   // last seen: a timed mode is laid over the rules
     fun setRules(incoming: Rules, pinChange: Boolean = false, by: String = "") {
         // read - compare - write as one step: LAN and relay saving at the same moment must not lose the PIN of one or
         // the rev check of the other (audit L5)
@@ -1090,7 +1187,7 @@ class Guard : Service() {
             val l = got ?: fallback() ?: return@oneFix
             zoneFix(l.latitude, l.longitude, if (l.hasAccuracy()) l.accuracy else 0f)
             saveLoc(l, zones = false)   // also the "last location": the separate 15-min fix can then be skipped (LocPace.locateDue)
-            if (got != null) pace(l)    // a cached fallback fix proves nothing about now
+            if (got != null) { pace(l); speedCheck(l) }    // a cached fallback fix proves nothing about now
             // a fix's own clock can lag (cached network fix); stamp it now when it is that recent, so same-spot points space out evenly
             val now = System.currentTimeMillis()
             val t = if (l.time <= 0 || now - l.time < 2 * 60_000) now else l.time

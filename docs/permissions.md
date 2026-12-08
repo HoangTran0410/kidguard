@@ -17,7 +17,7 @@ Install-time (no grant needed): ACCESS_NETWORK_STATE, ACCESS_WIFI_STATE, BLUETOO
 
 | Permission | Token | Used for | Device Owner | Basic + own adb | Basic, no adb |
 |---|---|---|---|---|---|
-| ACCESS_FINE_LOCATION | ACCESS_FINE_LOCATION | location, geofence, weather | `Policy.kt` | `AutoGrant.kt` | `SetupSteps.kt`, `FixPerms.kt` |
+| ACCESS_FINE_LOCATION | ACCESS_FINE_LOCATION | location, geofence, weather, Wi-Fi name + BSSID (zone "at home" by Wi-Fi: no NEARBY_WIFI_DEVICES needed) | `Policy.kt` | `AutoGrant.kt` | `SetupSteps.kt`, `FixPerms.kt` |
 | ACCESS_COARSE_LOCATION | ACCESS_COARSE_LOCATION | same | `Policy.kt` | `AutoGrant.kt` | `SetupSteps.kt`, `FeaturesSheet.kt` |
 | ACCESS_BACKGROUND_LOCATION | ACCESS_BACKGROUND_LOCATION | location while the screen is off | `Policy.kt` | `AutoGrant.kt` | `SetupSteps.kt`, `FixPerms.kt` |
 | POST_NOTIFICATIONS | POST_NOTIFICATIONS | every notice to the child (13+) | `Policy.kt` | `AutoGrant.kt` | `FixPerms.kt` |

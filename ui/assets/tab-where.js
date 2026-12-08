@@ -338,7 +338,7 @@ const unwy = fy => Math.atan(Math.sinh(Math.PI * (1 - 2 * fy))) * 180 / Math.PI;
 function pickPlace(z0) {
   const l = st && st.location, has = zoneOk(z0), c = has ? [+z0.lat, +z0.lng] : l ? [+l.lat, +l.lng] : [16, 106];
   const v = { z: has || l ? 16 : 5, fx: wx(c[1]), fy: wy(c[0]) };
-  let rad = +z0.r || 150;
+  let rad = +z0.r || 150, wf = Array.isArray(z0.wifi) ? z0.wifi.slice() : [];
   const at = () => ({ lat: +unwy(v.fy).toFixed(6), lng: +(v.fx * 360 - 180).toFixed(6) });
   const others = ((edit || st.rules || {}).zones || []).filter(x => x !== z0 && zoneOk(x));
   return sheet(`<div class="dp zp" role="dialog" aria-modal="true" aria-labelledby="askT">${sheetHead("map-pin", t(has ? "zone.edit" : "zone.add"))}
@@ -348,6 +348,10 @@ function pickPlace(z0) {
     <p class="mute" style="margin:6px 0 10px">${ic("pointer")} ${t(has || l ? "zone.drag" : "zone.far")}</p>
     <label class="row zpr">${t("zone.r")} <input type="range" id="zpR" min="50" max="2000" step="50" value="${rad}"> <b id="zpRv">${rad} m</b></label>
     ${l ? `<button type="button" id="zpK" style="width:100%;margin-top:8px">${ic("user")} ${t("zone.kid")}</button>` : ""}
+    <div class="zpw" style="margin-top:12px"><b>${ic("wifi")} ${t("zone.wifi")}</b>
+      <p class="mute" style="margin:4px 0 8px">${t("zone.wifiTip")}</p><div id="zpWl"></div>
+      <div class="row"><button type="button" id="zpWb" style="width:100%">${ic("wifi")} ${t("zone.wifiGet")}</button></div>
+      <p class="mute" id="zpWn" style="margin:6px 0 0"></p></div>
     <details class="zpc"><summary>${t("zone.coord")}</summary><div class="row" style="margin-top:8px"><input id="zpLa" inputmode="decimal" placeholder="${esc(t("lat"))}" aria-label="${esc(t("lat"))}" style="width:8.5em"><input id="zpLo" inputmode="decimal" placeholder="${esc(t("lng"))}" aria-label="${esc(t("lng"))}" style="width:8.5em"><button type="button" id="zpG">${t("zone.go")}</button></div></details>
     <div class="row" style="margin-top:14px"><button type="button" class="sp" id="zpX">${t("cancel")}</button><button type="button" class="pri sp" id="zpS">${ic("check")} ${t("zone.save")}</button></div></div>`, (pop, done) => {
     const box = pop.querySelector("#zpM"), lay = pop.querySelector("#zpL"), H = 260;
@@ -364,6 +368,20 @@ function pickPlace(z0) {
     };
     // tap = put the centre here; double-tap then zooms in at that (new) centre
     mapCtl(box, () => v, draw, { after: fill, dblCentre: true, tap: (x, y) => { const S = 256 * 2 ** v.z; v.fx += (x - (box.clientWidth || 340) / 2) / S; v.fy += (y - H / 2) / S; return true; } });
+    // Wi-Fi of this place: BSSIDs the kid phone reports in state.net (needs location permission + location on, else absent)
+    const nowW = () => { const n = st && st.net; return n && n.bssid ? n : null; };
+    const wfPaint = () => {
+      pop.querySelector("#zpWl").innerHTML = wf.map((b, i) => `<div class="row" style="margin:0 0 6px"><span class="sp mute" style="font-family:monospace;overflow-wrap:anywhere">${ic("wifi")} ${esc(b)}</span><button type="button" class="bad" data-wd="${i}" aria-label="${esc(t("zone.wifiDel"))}">${ic("trash-2")}</button></div>`).join("");
+      pop.querySelectorAll("[data-wd]").forEach(x => x.onclick = () => { wf.splice(+x.dataset.wd, 1); wfPaint(); });
+      const n = nowW(); pop.querySelector("#zpWn").textContent = n ? t("zone.wifiNow", (n.ssid ? n.ssid + " · " : "") + n.bssid) : t("zone.wifiNone");
+    };
+    pop.querySelector("#zpWb").onclick = () => {
+      const n = nowW(); if (!n) return toast("warn|" + t("zone.wifiNone"));
+      if (wf.includes(n.bssid)) return toast("warn|" + t("zone.wifiDup"));
+      if (wf.length >= 5) return toast("warn|" + t("zone.wifiFull"));
+      wf.push(n.bssid); wfPaint(); toast("ok|" + t("zone.wifiAdded", n.ssid || n.bssid));
+    };
+    wfPaint();
     const rr = pop.querySelector("#zpR"); rr.oninput = () => { rad = +rr.value; pop.querySelector("#zpRv").textContent = rad + " m"; draw(); };
     const k = pop.querySelector("#zpK"); if (k) k.onclick = () => { v.fx = wx(+l.lng); v.fy = wy(+l.lat); v.z = Math.max(v.z, 16); draw(); fill(); };
     pop.querySelector("#zpG").onclick = () => {
@@ -375,7 +393,7 @@ function pickPlace(z0) {
     pop.querySelector("#zpS").onclick = () => {
       const nm = pop.querySelector("#zpN"), name = nm.value.trim().slice(0, 40);
       if (!name) { toast("warn|" + t("zone.noName")); nm.focus(); return; }
-      done({ name, ...at(), r: rad });
+      done({ name, ...at(), r: rad, wifi: wf });
     };
     requestAnimationFrame(() => { draw(); fill(); if (!has) pop.querySelector("#zpN").focus(); });
   });

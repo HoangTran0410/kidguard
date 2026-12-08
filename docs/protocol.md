@@ -79,7 +79,8 @@ from the stored rules (rev bumped; the page then shows no `mode`). Allowed keys 
 `rev`, lost mode, zones, DNS, launcher can never be overridden): `dailyMin dailyByDay appMin blocked allow bedtime bedByDay schedules
 groups blockNew noInstall monitor windDown oneMore`. `name` 1-24 chars and `until` > 0 are required, else the whole `mode` is dropped.
 `state.rules` and `GET /api/rules` carry the NORMAL rules + `mode` (never the laid-over copy), so a full-replace PUT from the page or a
-watch never bakes the override in; a PUT without `mode` ends it ("End now"). Release clears it. Page limit: `until` within 14 days.
+watch never bakes the override in; a PUT without `mode` ends it ("End now"). Release clears it. Page limit: `until` within 14 days for "now", 120 days for a planned one.
+**Planned mode (`mode.from`, 0.9.90).** Optional epoch ms; `0` / missing / `>= until` = starts now (an older phone ignores it: it would start at once, so the page offers dates only for kid >= 0.9.90, NEED `from`). While `now < from` nothing is laid over (`Rules.effective` returns the base, `mode` stays stored and is sent back); the tick re-applies the policy once at `from`, and drops the mode at `until` as before. One mode at a time: a new one (planned or not) replaces the stored one. The page sends whole local days: `from` = 00:00 of the first day, `until` = 00:00 after the last.
 Telegram / BankList edits work on the normal rules too (`Store.baseRules`); `Store.rules` is the read-only enforced view.
 
 Block reasons in `decide()` (priority): `blocked` > `appLimit` > `groupHours` > `groupLimit` (v0.9.4) > `new` > `paused` > `schedule` > `bedtime` > `daily`.
@@ -113,7 +114,7 @@ leftMs apps rules location lan relay log`), plus:
     {"day": "2026-11-05", "ms": 5400000, "top": [{"pkg":"…","label":"…","ms":1200000}]}   // top: up to 5
   ],
   "net": {"type": "wifi|cell|ethernet|vpn|other|none", "metered": false, "ip": "192.168.1.5",   // 2026-11-10: phone card (tap = details)
-          "ssid": "Home", "rssi": -60, "bars": 3, "ghz": 5.0, "mbps": 433,   // Wi-Fi; ssid only with location permission + location on
+          "ssid": "Home", "bssid": "a4:2b:b0:11:22:33", "rssi": -60, "bars": 3, "ghz": 5.0, "mbps": 433,   // Wi-Fi; ssid / bssid (0.9.90, lower case; the page's "Lấy Wi-Fi máy con đang bắt" for a zone) only with location permission + location on, else absent (Android returns 02:00:00:00:00:00: dropped)
           "carrier": "Viettel",                                             // cell
           "hwMac": "aa:bb:…"},                                              // Device Owner only (factory MAC); rssi/bars/mbps left out of the relay WS change hash
   "ts": {"state": "off|installing|on|error", "installed": true, "up": false, "ip": "100.x.y.z", "host": "kid-an", "err": "", "noExpiry": false, "doze": false},  // v0.4: Tailscale (never the key); noExpiry v0.9.6: node key expiry turned off; doze v0.9.24: Tailscale installed but battery-optimised (drops in Doze; AutoGrant whitelists it when the phone has its own adb)
@@ -1099,7 +1100,8 @@ Rules, NEW optional fields (phone ignores bad entries; limits enforced on the ph
 ```jsonc
 {
   "chores": [{"id": "c1", "name": "Rửa bát", "min": 20}],   // max 20; id [\w-]{1,16}; name <= 40 chars; min 5..120
-  "zones":  [{"id": "z1", "name": "Nhà", "lat": 21.03, "lng": 105.85, "r": 150}]  // max 10; r 50..2000 m
+  "zones":  [{"id": "z1", "name": "Nhà", "lat": 21.03, "lng": 105.85, "r": 150, "wifi": ["a4:2b:b0:11:22:33"]}]  // max 10; r 50..2000 m; wifi (0.9.90, optional, <= 5 BSSIDs, normalised lower-case, omitted when empty)
+  "speedAlert": 0,   // 0.9.90 km/h, 0 = off (else 20..200; page presets 40 / 60 / 80): event `speed`, see "Zones / events"
 }
 ```
 - **Chores**: the child's "Xin thêm giờ" dialog offers the parent's chores ("Rửa bát +20 phút") besides the free form.
@@ -1109,7 +1111,7 @@ Rules, NEW optional fields (phone ignores bad entries; limits enforced on the ph
   "Bố mẹ đã đồng ý / chưa đồng ý" notification ("… Bố mẹ nhắn: <note>").
 - **Zones / events**: the phone checks each new location fix against `zones` (inside = distance <= r; leaving needs
   distance > r + 50 m so a fix at the edge doesn't flap); fixes with accuracy > 300 m are ignored and appends events. State NEW:
-  `"events": [{"id": "e1a2b3", "t": <ms>, "kind": "zoneIn|zoneOut|battery|newApp|clock|pairing|checkin|launcher|adminOpen|call|tsDown|tsUp|refused", "text": "Đã đến Nhà"}]`; a tamper event of a lasting condition also has `"key": "accoff|usageoff|home"` (see state `tamperOn`),
+  `"events": [{"id": "e1a2b3", "t": <ms>, "kind": "zoneIn|zoneOut|speed|battery|newApp|unusual|watchOpen|clock|pairing|checkin|launcher|adminOpen|call|tsDown|tsUp|refused", "text": "Đã đến Nhà"}]`; a tamper event of a lasting condition also has `"key": "accoff|usageoff|home"` (see state `tamperOn`),
   newest last, at most 50, older than 7 days dropped. `text` is free text for people, in the child app's language
   (English or Vietnamese, from the phone / per-app language; the examples here are the Vietnamese ones). The same goes for
   log lines (`log[].m`; NEW `log[].k` = kind, the string id without `log_`: `pin_wrong`, `unlock`, `paired`, `tz`,
@@ -1119,11 +1121,20 @@ Rules, NEW optional fields (phone ignores bad entries; limits enforced on the ph
   `checkin`, `rules`; absent on older lines, pages show a plain dot) and error strings (`dnsError`, `update.err`, `ts.err`). Code must switch on `kind`, never parse `text`. Kinds:
   - `zoneIn` / `zoneOut`: "Đã đến <zone>" / "Đã rời <zone>" (`zone` field = zone id). First fix after a rules change
     only records where the phone is (no event).
+    Zone Wi-Fi (0.9.90, `zones[].wifi`): connected to a listed BSSID = inside that zone, GPS or not (`WifiZoneLogic`): checked every tick (zoneIn with no fix)
+    and at every fix (indoor GPS drift cannot fake a zoneOut while on that Wi-Fi). Losing the Wi-Fi is never zoneOut on its own: zoneOut still needs a GPS fix beyond r + 50 m
+    (a fix > 300 m is ignored, unless the Wi-Fi puts the child inside). BSSID needs ACCESS_FINE_LOCATION + location on (no NEARBY_WIFI_DEVICES); absent = zone by GPS only.
+  - `speed` (0.9.90, rule `speedAlert`): "Con đang đi từ 72 km/h trở lên (giới hạn 60)"; extra fields `kmh` (the slowest of the 3 readings), `lat`, `lng`. The speed is the fix's own
+    Doppler speed (`Location.getSpeed()`), never the distance between points; a fix counts only with accuracy <= 30 m and (API 26+) speed accuracy <= 2 m/s. History fixes come once per
+    `trackMin` step, too rare for 3 in a row, so one good fix over the limit starts a GPS burst (<= 20 s, 1 Hz) and the alert needs 3 good fixes in a row over the limit
+    (`SpeedLogic`). Fix without speed: 2-point speed only when the two fixes are 5..60 s apart, minus both accuracy radii (a lower bound). At most one alert per 30 min.
+    Needs `trackMin` > 0. Alert only: nothing to undo on release. Not IMPORTANT (FCM / log; the Telegram worker lists only `newApp` / `tamper`).
   - `tsDown` / `tsUp`: "Tailscale mất kết nối <n> phút (<lý do>)" once per outage after >= 3 min down while Tailscale is expected on
     (keep-alive or set up by us) and was seen connected at least once; "Tailscale đã có lại sau <n> phút" when it returns (only after a
     `tsDown`). Log only: no Telegram / FCM / parent-app notification (`Events.NO_PUSH`, worker `pushNew`, `CheckJob`).
   - `battery`: "Pin còn <n>%" once when it drops to <= 15 % while not charging (re-armed after charging to >= 30 %).
   - `newApp`: "Đã cài <label>" when a new non-system app appears (also `apps[].new`).
+  - `unusual` / `watchOpen` (0.9.90): "<app>: hôm nay 1h30, thường 20m" / "<app>: mới cài hôm nay, đã dùng 45m" / "Con mở <app>"; extra fields `pkg`, `ms`, `avg` (see rule `unusualAlert` / `watchApps`).
   - `pairing` (v0.9.1): the child held "Mở ghép lại" on a paired phone with no PIN. Pairing opens 24 h later (state
     tick), unless a PIN is set before then.
   - `clock`: "Giờ máy bị đổi" on `ACTION_TIME_CHANGED` with a jump > 2 min versus elapsed time. v0.9.3: also "Múi giờ máy bị đổi: <tz>" on `ACTION_TIMEZONE_CHANGED`.
@@ -1470,13 +1481,13 @@ Only volume, brightness, screen timeout and Do Not Disturb; anything else goes t
 
 ### 0.9.85 addendum: screen-time days, kind `use`, `GET /api/stats` (2026-12-08, owner: "lưu thống kê mãi mãi")
 - Kind `use` (table `use`: `d` yyyy-MM-dd local day PRIMARY KEY, `j` compact JSON): one row per FINISHED local day, `{"ms": total ms of the kid's countable apps (not the protected ones, like state `history`),
-  "apps": {pkg: ms} (only > 0, biggest first), "h": [24 ints: minutes used in each local hour], "first": minutes since midnight of the first start | null, "last": minutes since midnight of the last end | null}`,
+  "apps": {pkg: ms} (only > 0, biggest first), "h": [24 ints: minutes used in each local hour], "first": minutes since midnight of the first start | null, "last": minutes since midnight of the last end | null, "unl": unlocks of the day (0.9.90: KEYGUARD_HIDDEN events, SCREEN_INTERACTIVE without a lock screen; absent before 0.9.90 / API < 28)}`,
   from `Usage.sessions` (HistDb `useTick`, Guard tick `histUse`, 15 min check, once a day after midnight; the first run backfills 30 days back, whatever UsageStats still has - Android keeps ~7-10).
   Idempotent (replace per day); a day with no use is not stored; no usage access = nothing stored and retried. Today is never a row: computed live. Pref `useDone` = last stored day.
 - Same rules as the other kinds: in `hist.b` / `hist.n`, `histClear {days, kinds}` (`kinds` default now includes `use`; older than n days by day key), backup `EXPORT_KINDS` (rows `{"d", "ms", "apps", "h", "first", "last"}`, merge unique on `d`, existing wins).
   The storage guard does NOT trim `use` (about 300 B a day).
 - Endpoint LAN / Tailscale `GET /api/stats?from=yyyy-MM-dd&to=yyyy-MM-dd` (to default today; <= 400 days, else `400 {"error":"bad range"}`) ->
-  `{"days": [{"d": "2026-12-07", "ms": 9000000, "apps": {"com.x": 6000000}, "h": [0,..24 ints..], "first": 450, "last": 1290, "blk": 3, "req": 1, "reqOk": 1, "bat": {"chg": 95, "low": 1, "min": 12}}]}`
+  `{"days": [{"d": "2026-12-07", "ms": 9000000, "apps": {"com.x": 6000000}, "h": [0,..24 ints..], "first": 450, "last": 1290, "unl": 62, "blk": 3, "req": 1, "reqOk": 1, "bat": {"chg": 95, "low": 1, "min": 12}}]}`
   oldest first, only days with any data (use, lock lines, requests or battery points). `blk` = log lines of kind `suspended` ("Locked: ..."), `req` = kind `more` ("Asked for more time", every request kind),
   `reqOk` = kind `answer_yes` (parent said yes; written since 0.9.85, so older days say 0). `bat` (omitted without points): `chg` minutes charging (a charging point counts until the next, at most 90 min),
   `low` times it fell to <= 15 %, `min` lowest %. SQL by day range, today live. Missing route = kid < 0.9.85 (NEED).
@@ -1804,6 +1815,11 @@ when pairing their own phone (`/api/pair`), so it follows the parent from previe
   `bedByDay` = `[]` or exactly 7 strings Mon..Sun = the night STARTING that day, each `"HH:mm-HH:mm"` or `""` (no bedtime; early-morning minutes
   belong to the previous day's entry; any bad entry drops the whole list); `oneMore` bool (default true: the child may take +1 minute once per lock period);
   `lostOn`, `lostMsg` (<= 200), `lostPhone` (<= 20), `lostLock` / `lostRing` bool (0.9.21, default true: lock on enter + every unlock / the 15-minute alarm; locating every 5 min is always on).
+  `watchApps` [pkg] (0.9.90, default []): apps the parent is told about the first time the child opens them each day (event `watchOpen`).
+  Alert only: nothing to undo on release. `unusualAlert` bool (0.9.90, default true): event `unusual` once per app per day for an app used
+  >= 3x its average of the previous 7 days (stored `use` rows, days without data = 0) and >= 60 min today, or an app first installed today and
+  used > 30 min (`UnusualLogic`). Both events carry `pkg`; `unusual` also `ms` (today) and `avg` (7-day average ms); `text` is the human line.
+  Not in the AI-locked list: an AI may edit them. Relay: normal events, same FCM / Telegram path as `newApp` (FCM only; the Telegram worker lists `newApp` / `tamper`).
   `urgentOpen` bool (0.9.82, default true): the child may "Mở gấp app" on the KidGuard screen / the "won't open" notification:
   the picked app is laid over `accPause` / `devPause` / `tcpPause` / `vpnPause` (effective rules only, never the base the page edits)
   for 30 min, 2 a day, never a blocked app, a browser, a launcher, an app store, Settings or KidGuard. Off = an open window ends at once.

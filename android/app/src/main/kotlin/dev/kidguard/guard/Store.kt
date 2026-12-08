@@ -38,7 +38,7 @@ class Store private constructor(private val app: Context) {
             val b = baseRules; val m = b.mode ?: return b
             val now = System.currentTimeMillis()
             if (b === effBase && now < effUntil) effObj?.let { return it }
-            return b.effective(now).also { effBase = b; effObj = it; effUntil = m.until }
+            return b.effective(now).also { effBase = b; effObj = it; effUntil = if (now < m.from) m.from else m.until }
         }
     private var effBase: Rules? = null; private var effObj: Rules? = null; private var effUntil = 0L
 
@@ -805,6 +805,10 @@ class Store private constructor(private val app: Context) {
     @get:Synchronized @set:Synchronized var vpnStuck: Boolean
         get() = p.getBoolean("vpnStuck", false)
         set(v) { p.edit().putBoolean("vpnStuck", v).apply() }
+    /** Apps already alerted today (`unusual`, `watchOpen`): pkg set per local day, see [UnusualLogic.doneFor]. Plain alert state, nothing to undo on release. */
+    @Synchronized fun alertDone(kind: String, day: String): Set<String> = UnusualLogic.doneFor(p.getString("al_${kind}_d", "") ?: "", p.getStringSet("al_${kind}_s", emptySet())!!.toSet(), day)
+    @Synchronized fun alertMark(kind: String, day: String, pkgs: Set<String>) { p.edit().putString("al_${kind}_d", day).putStringSet("al_${kind}_s", alertDone(kind, day) + pkgs).apply() }
+
     @get:Synchronized @set:Synchronized var loggedNew: Set<String>
         get() = p.getStringSet("loggedNew", emptySet())!!.toSet()
         set(v) { p.edit().putStringSet("loggedNew", v).apply() }
@@ -963,6 +967,9 @@ class Store private constructor(private val app: Context) {
     /** Kind = the string's resource name without "log_" (log_pin_wrong -> "pin_wrong"), so the page can pick an icon. */
     fun log(id: Int, vararg a: Any) = log(app.getString(id, *a), runCatching { app.resources.getResourceEntryName(id).removePrefix("log_") }.getOrDefault(""))
     fun event(kind: String, id: Int, vararg a: Any) = addEvent(Ev(kind, app.getString(id, *a)))
+    fun appEvent(kind: String, pkg: String, ms: Long, avg: Long, id: Int, vararg a: Any) = addEvent(Ev(kind, app.getString(id, *a), pkg = pkg, ms = ms, avg = avg))
+    /** Speed alert (SpeedLogic): where and how fast (at least [kmh]). */
+    fun speedEvent(kmh: Int, limit: Int, lat: Double, lng: Double) = addEvent(Ev("speed", app.getString(R.string.ev_speed, kmh, limit), kmh = kmh, lat = lat, lng = lng))
     fun eventKey(kind: String, key: String, id: Int, vararg a: Any) = addEvent(Ev(kind, app.getString(id, *a), key = key))
 
     /** Recent events for the parent: commands done, apps paused. Last 50 here (state); all of them, no cap, in [HistDb]. */
@@ -985,6 +992,11 @@ class Store private constructor(private val app: Context) {
         val o = JSONObject().put("id", randomHex(3)).put("t", now).put("kind", e.kind).put("text", e.text)
         if (e.zone != null) o.put("zone", e.zone)
         if (e.key != null) o.put("key", e.key)
+        if (e.pkg != null) o.put("pkg", e.pkg)
+        if (e.ms >= 0) o.put("ms", e.ms)
+        if (e.avg >= 0) o.put("avg", e.avg)
+        if (e.kmh >= 0) o.put("kmh", e.kmh)
+        if (!e.lat.isNaN() && !e.lng.isNaN()) o.put("lat", Math.round(e.lat * 1e5) / 1e5).put("lng", Math.round(e.lng * 1e5) / 1e5)
         if (e.kind == "tamper") dgBump("tamper", now)
         p.edit().putString("events", Events.prune(events().put(o), now).toString()).apply()
         HistDb.addEvent(app, now, o.optString("id"), e.kind, e.text, e.zone)
@@ -1030,10 +1042,18 @@ class Store private constructor(private val app: Context) {
         get() = p.getBoolean("zoneBase", false)
         set(v) { p.edit().putBoolean("zoneBase", v).apply() }
 
+    /** Zone ids the child is inside now (as of the last fix / Wi-Fi check). */
+    @Synchronized fun zoneInside(): Set<String> = p.getStringSet("zin", emptySet())!!.toSet()
+
+    /** Time of the last speed alert (SpeedLogic cooldown); survives a restart. */
+    @get:Synchronized @set:Synchronized var speedAlertAt: Long
+        get() = p.getLong("speedAt", 0L)
+        set(v) { p.edit().putLong("speedAt", v).apply() }
+
     /** One new location fix against the zones: stores the events, returns them. */
-    @Synchronized fun zoneFix(zones: List<Zone>, lat: Double, lng: Double): List<Ev> {
+    @Synchronized fun zoneFix(zones: List<Zone>, lat: Double?, lng: Double?, wifi: Set<String> = emptySet()): List<Ev> {
         val inside = p.getStringSet("zin", emptySet())!!.toSet()
-        val (now, evs) = Events.zoneStep(zones, inside, lat, lng, record = zoneBaseline || p.getStringSet("zin", null) == null, tr = tr)
+        val (now, evs) = Events.zoneStep(zones, inside, lat, lng, record = zoneBaseline || p.getStringSet("zin", null) == null, tr = tr, wifi = wifi)
         p.edit().putStringSet("zin", now).putBoolean("zoneBase", false).apply()
         evs.forEach { addEvent(it) }
         return evs

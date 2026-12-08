@@ -11,6 +11,12 @@ class HistLogicTest {
     private val hcm = TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
     private val utc = TimeZone.getTimeZone("UTC")
 
+    @Test fun unlocksCountKeyguardHiddenElseScreenOn() {
+        assertEquals(2, HistLogic.unlockCount(listOf(15, 18, 16, 15, 18)))   // KEYGUARD_HIDDEN wins
+        assertEquals(3, HistLogic.unlockCount(listOf(15, 16, 15, 16, 15)))   // no lock screen: SCREEN_INTERACTIVE
+        assertEquals(0, HistLogic.unlockCount(emptyList()))
+    }
+
     @Test fun dayKeyFollowsTheZone() {
         val t = 1_700_000_000_000L   // 2023-11-14 22:13:20 UTC = 2023-11-15 05:13 in Ho Chi Minh
         assertEquals("2023-11-14", HistLogic.dayKey(t, utc))

@@ -99,6 +99,16 @@ object Usage {
         return UsageStatsLogic.sessions(list, from, minOf(to, now)) { it == home || it == "android" || it == "com.android.systemui" }
     }
 
+    /** Unlocks in [from, to) (see [HistLogic.unlockCount]); -1 before API 28 or without events. */
+    fun unlocks(ctx: Context, from: Long, to: Long): Int {
+        if (Build.VERSION.SDK_INT < 28) return -1
+        val um = ctx.getSystemService(UsageStatsManager::class.java) ?: return -1
+        val ev = um.queryEvents(from, minOf(to, System.currentTimeMillis())) ?: return -1
+        val types = ArrayList<Int>(); val e = UsageEvents.Event()
+        while (ev.hasNextEvent()) { ev.getNextEvent(e); if (e.eventType == HistLogic.EV_SCREEN_ON || e.eventType == HistLogic.EV_KEYGUARD_HIDDEN) types += e.eventType }
+        return HistLogic.unlockCount(types)
+    }
+
     private const val CARRY_MS = 6 * 3_600_000L
     private const val SCREEN_NON_INTERACTIVE = 16
     private const val KEYGUARD_SHOWN = 17
