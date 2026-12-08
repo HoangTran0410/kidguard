@@ -153,13 +153,24 @@ journey.plHtml = () => {
   const pls = S.places.map((c, i) => { const nm = c.z || t("pl.n", i + 1); return `<button type="button" class="stb" data-plp="${c.best.k}|${c.best.t}" style="display:flex;width:100%;align-items:center;gap:10px;text-align:left;min-height:52px;padding:6px 0;border-top:1px solid var(--line)"><span class="jrd" style="flex:none">${i + 1}</span><span style="flex:1;min-width:0"><b>${esc(nm)}</b><span class="mute" style="display:block">${t("pl.usual", cl(c.ar), cl(c.lv))}</span></span><span style="flex:none;text-align:right"><b>${fmt(c.ms)}</b><span class="mute" style="display:block">${t("pl.days", c.n)}</span></span></button>`; }).join("");
   const ld = P.ld && P.ld.of === cur.id;
   return `<div class="row" style="margin-bottom:10px"><div class="seg sp" style="margin:0" role="tablist"><button type="button" role="tab" data-plm="w" aria-selected="${P.m === "w"}">${t("pl.w")}</button><button type="button" role="tab" data-plm="m" aria-selected="${P.m === "m"}">${t("pl.m")}</button></div></div>
-    <div class="row" style="margin-bottom:8px;flex-wrap:nowrap"><button type="button" data-plo="-1" aria-label="${esc(t("pl.prev"))}" style="width:44px;flex:none">${ic("chevron-left")}</button><b class="sp" style="text-align:center">${esc(lab)}</b><button type="button" data-plo="1" aria-label="${esc(t("pl.next"))}" style="width:44px;flex:none"${P.off >= 0 ? " disabled" : ""}>${ic("chevron-right")}</button></div>
+    <div class="row" style="margin-bottom:8px;flex-wrap:nowrap"><button type="button" data-plo="-1" aria-label="${esc(t("pl.prev"))}" style="width:44px;flex:none">${ic("chevron-left")}</button>${journey.plPick(r, lab)}<button type="button" data-plo="1" aria-label="${esc(t("pl.next"))}" style="width:44px;flex:none"${P.off >= 0 ? " disabled" : ""}>${ic("chevron-right")}</button></div>
     ${S.n ? `<ul class="mvl"><li>${ic("route")} ${t("jr.dist")}: <b>${kmS(S.km)}</b><span class="mute" style="display:block;margin-left:26px">${t("pl.avg", kmS(S.km / S.n))}</span></li><li>${ic("timer")} ${t("jr.time")}: <b>${fmt(S.ms)}</b><span class="mute" style="display:block;margin-left:26px">${t("pl.avg", fmt(S.ms / S.n))}</span></li></ul>
     <div style="display:flex;gap:${P.m === "w" ? 6 : 2}px;align-items:flex-end;margin:6px 0 10px">${bars}</div>
     ${pls ? `<h3 style="margin:8px 0 0">${ic("map-pin")} ${t("pl.top")}</h3>${pls}${S.places.some(c => c.z) ? "" : `<p class="mute" style="margin:8px 0 0">${ic("lightbulb")} ${t("jr.tip")}</p>`}` : ""}` : `<p class="mute">${t("pl.none")}</p>`}
     ${miss.length ? `<button type="button" data-pll="1" style="width:100%;margin-top:10px"${ld ? " disabled" : ""}>${ic(ld ? "refresh-cw" : "download")} ${ld ? t("pl.loading", P.ld.done, P.ld.n) : t("pl.load", miss.length)}</button>` : ""}`;
 };
-journey.plPaint = () => { const e = $("#plc"); if (e) { e.innerHTML = journey.plHtml(); journey.plWire(e); } };
+// The range label opens the shared day picker (owner 2026-12-08 "chưa có time picker chọn tuần, chọn tháng"): any day jumps to its week / month.
+journey.plPick = (r, lab) => {
+  const P = journey.P, td = dkey(Date.now()), a0 = allTrack()[0], old = st.hist && st.hist.oldest ? dkey(st.hist.oldest) : a0 ? dkey(a0[0]) : td;
+  dayBtn("pl", { sel: dkey(r.a), metrics: P.mets, min: old < td ? old : td, max: td, onPick: k => {
+    const d = new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10), 12), n = new Date();
+    if (P.m === "w") { const mon = x => { const y = new Date(x.getFullYear(), x.getMonth(), x.getDate() - (x.getDay() + 6) % 7, 12); return y.getTime(); }; P.off = Math.round((mon(d) - mon(n)) / 6048e5); }
+    else P.off = (d.getFullYear() - n.getFullYear()) * 12 + d.getMonth() - n.getMonth();
+    P.off = Math.min(0, P.off); journey.plPaint();
+  } });
+  return `<button type="button" class="dpb sp" data-dp="pl" aria-haspopup="dialog" style="justify-content:center">${ic("calendar")} ${esc(lab)}</button>`;
+};
+journey.plPaint = () => { const e = $("#plc"); if (e) { e.innerHTML = journey.plHtml(); journey.plWire(e); dpBind(e); } };
 journey.plWire = e => {
   const P = journey.P;
   e.onclick = ev => {
@@ -408,6 +419,7 @@ function whereTab(b) {
   const kmT = n => n.toLocaleString(lang, { maximumFractionDigits: n < 10 ? 1 : 0 }) + " km";
   const mets = [{ id: "km", icon: "route", lbl: "dp.km", v: kmV, cell: n => n >= 0.05 ? kmT(n) : "", tot: kmT }];
   if (Object.values(mvV).some(x => x > 0)) mets.push({ id: "mv", icon: "clock", lbl: "dp.mv", v: mvV, cell: n => n >= 60000 ? dur(n) : "", tot: fmt });
+  journey.P.mets = mets;   // the Nơi hay đến picker shows the same per-day values
   if (nw) for (const k in T.days) if (k < yest && T.days[k].km >= 0.05) kmL[k] = hd.km(T.days[k].km);
   const oldest = nw ? [...Object.keys(T.days), st.hist.oldest > 0 ? dkey(st.hist.oldest) : today, ...keys].sort()[0] : "";
   const sp = stopsOf(pts), home = pts.length ? pts[0] : null;
