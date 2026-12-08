@@ -56,6 +56,15 @@ class HistStoreTest {
         assertEquals(1.1, k.km["1970-02-20"]!!, 0.05); assertNull(k.km["1970-02-21"])
     }
 
+    @Test fun dayKmMovingTimeSkipsStops() {
+        val utc = TimeZone.getTimeZone("UTC"); val k = HistLogic.DayKm(utc); val m = 60_000L
+        val t0 = 50 * d + 3_600_000L
+        k.add(t0, 10.0, 106.0); k.add(t0 + 10 * m, 10.0001, 106.0)        // 10 min at home: a stop
+        k.add(t0 + 30 * m, 10.05, 106.0)                                   // 20 min on the move
+        k.add(t0 + 32 * m, 10.0501, 106.0)                                 // 2 min still: too short for a stop
+        assertEquals(mapOf("1970-02-20" to 22 * m), k.moving())
+    }
+
     @Test fun relayNameCarriesTheKinds() {
         assertEquals("", HistImport.relayName("kidguard-history.json"))
         assertEquals("trk+ev", HistImport.relayName("kidguard-history.trk+ev.json"))

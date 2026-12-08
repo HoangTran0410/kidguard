@@ -183,7 +183,17 @@ object HistLogic {
                 if (m / ((t - lt) / 60_000.0) <= 5000.0) km[key] = (km[key] ?: 0.0) + m / 1000.0
             }
             has = true; lt = t; la = lat; lo = lon; lk = key
+            // moving time, same rule as the page's journey.mv / stopsOf: day span minus stops (>= 2 points within 100 m for >= 5 min)
+            if (!t0.containsKey(key)) t0[key] = t
+            t1[key] = t
+            if (cn > 0 && ck == key && Track.meters(ca, co, lat, lon) < 100.0) { cn++; ce = t; ca += (lat - ca) / cn; co += (lon - co) / cn }
+            else { close(); ck = key; cs = t; ce = t; ca = lat; co = lon; cn = 1 }
         }
+        private val t0 = HashMap<String, Long>(); private val t1 = HashMap<String, Long>(); private val stop = HashMap<String, Long>()
+        private var ck = ""; private var cs = 0L; private var ce = 0L; private var ca = 0.0; private var co = 0.0; private var cn = 0
+        private fun close() { if (cn >= 2 && ce - cs >= 300_000L) stop[ck] = (stop[ck] ?: 0L) + (ce - cs); cn = 0 }
+        /** Time on the move per day (ms); call after the last add. */
+        fun moving(): Map<String, Long> { close(); return t1.mapValues { (k, e) -> (e - (t0[k] ?: e) - (stop[k] ?: 0L)).coerceAtLeast(0L) } }
     }
 }
 

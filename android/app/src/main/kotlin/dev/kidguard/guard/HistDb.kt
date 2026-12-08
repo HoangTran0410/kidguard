@@ -180,7 +180,7 @@ object HistDb {
         db(ctx).rawQuery("SELECT t, p, g FROM bat ORDER BY t DESC LIMIT 1", null).use { c -> if (c.moveToFirst()) JSONArray().put(c.getLong(0)).put(c.getInt(1)).put(c.getInt(2)) else null }
     }.getOrNull()
 
-    /** `{"yyyy-MM-dd": {"n": points, "km": x.x}}` for every day with location points; cached until the next point. */
+    /** `{"yyyy-MM-dd": {"n": points, "km": x.x, "mv": ms on the move (0.9.88)}}` for every day with location points; cached until the next point. */
     fun trackDays(ctx: Context, tz: TimeZone = TimeZone.getDefault()): JSONObject = runCatching {
         val d = db(ctx)
         val key = d.rawQuery("SELECT COUNT(*), IFNULL(MAX(t), 0) FROM trk", null).use { c -> c.moveToFirst(); c.getLong(0) * 31 + c.getLong(1) }
@@ -188,7 +188,8 @@ object HistDb {
         val k = HistLogic.DayKm(tz)
         d.rawQuery("SELECT t, a, o FROM trk ORDER BY t", null).use { c -> while (c.moveToNext()) k.add(c.getLong(0), c.getDouble(1), c.getDouble(2)) }
         val o = JSONObject()
-        k.n.forEach { (day, n) -> o.put(day, JSONObject().put("n", n).put("km", Math.round((k.km[day] ?: 0.0) * 10) / 10.0)) }
+        val mv = k.moving()
+        k.n.forEach { (day, n) -> o.put(day, JSONObject().put("n", n).put("km", Math.round((k.km[day] ?: 0.0) * 10) / 10.0).put("mv", mv[day] ?: 0L)) }
         kmCache = key to o; o
     }.getOrElse { Log.w("KidGuard", "hist days", it); JSONObject() }
 

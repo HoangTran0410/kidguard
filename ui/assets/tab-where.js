@@ -8,6 +8,9 @@ function dayLabel(k) { const td = dkey(Date.now()); return k === td ? t("today")
 // Shared day picker (the only one on the page: Lịch sử, Vị trí, Hôm nay chart, Nhật ký). cfg:
 //   sel "YYYY-MM-DD"; onPick(day); days: array of pickable days, OR min/max: every day in that range is pickable;
 //   counts {day: n}: a small number under each day; labels {day: "text"}: a small text under each day (km on Vị trí); nav: true adds ‹ › buttons that step to the previous / next pickable day.
+//   metrics [{id, icon, lbl: i18n key, v: {day: number}, cell(n) -> short text, tot(n) -> text}]: per-day values instead of labels;
+//   the month's total shows under the title, and with 2+ metrics a switch picks which one (kept per picker id in dayBtn.m).
+//   (owner 2026-12-08 "nút chuyển kiểu xem: quãng đường / thời gian, tổng dưới tháng; reuse ở màn khác")
 const dpOk = (c, k) => c.days.has(k) || !!(c.min && k >= c.min && k <= c.max);
 function dpStep(c, n) {
   if (c.min) { const d = c.sel || c.max, x = dkey(new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) + n, 12).getTime()); return dpOk(c, x) ? x : null; }
@@ -20,6 +23,7 @@ function dayBtn(id, cfg) {
   const st = (n, icn, lbl) => `<button type="button" class="sm" data-dps="${id}|${n}" aria-label="${esc(t(lbl))}" ${dpStep(c, n) ? "" : "disabled"}>${ic(icn)}</button>`;
   return `<div class="row nw dpnav">${st(-1, "chevron-left", "dp.prev")}${btn}${st(1, "chevron-right", "dp.next")}</div>`;
 }
+dayBtn.m = {};   // picker id -> chosen metric id
 function dpBind(root) {
   root.querySelectorAll("[data-dps]").forEach(b => b.onclick = () => { const [id, n] = b.dataset.dps.split("|"), c = dpCfg[id], k = c && dpStep(c, +n); if (k) c.onPick(k); });
   root.querySelectorAll("[data-dp]").forEach(b => b.onclick = () => { dpOpen = b.dataset.dp; const c = dpCfg[dpOpen], d = c.sel || dkey(Date.now()); dpM = { y: +d.slice(0, 4), m: +d.slice(5, 7) - 1 }; dpDraw(); });
@@ -31,12 +35,17 @@ function dpDraw() {
   if (!c || !document.querySelector(`[data-dp="${dpOpen}"]`)) return dpClose();
   const p2 = x => String(x).padStart(2, "0"), today = dkey(Date.now());
   const off = (new Date(dpM.y, dpM.m, 1).getDay() + 6) % 7, n = new Date(dpM.y, dpM.m + 1, 0).getDate(), cells = Array(off).fill("<span></span>");
+  const ms = c.metrics || [], M = ms.find(x => x.id === dayBtn.m[dpOpen]) || ms[0];
+  let sum = 0;
   for (let d = 1; d <= n; d++) { const k = `${dpM.y}-${p2(dpM.m + 1)}-${p2(d)}`;
-    const lb = c.labels && c.labels[k] || "";
+    const mv = M ? +M.v[k] || 0 : 0; sum += mv;
+    const lb = M ? (mv > 0 ? M.cell(mv) : "") : c.labels && c.labels[k] || "";
     const n = c.counts ? +c.counts[k] || 0 : -1, cnt = n >= 0 ? `<small class="dpn${n ? "" : " mute"}">${n || "·"}</small>` : lb ? `<small class="dpn">${esc(lb)}</small>` : "";
     cells.push(dpOk(c, k) ? `<button type="button" class="${n === 0 ? "" : "pri"}${k === c.sel ? " sel" : ""}" data-k="${k}" aria-label="${esc(new Date(dpM.y, dpM.m, d).toLocaleDateString(lang, { dateStyle: "long" }) + (n >= 0 ? " · " + n : lb ? " · " + lb : ""))}">${d}${cnt}</button>` : `<span class="mute" aria-disabled="true">${d}</span>`); }
   const mt = new Date(dpM.y, dpM.m, 1).toLocaleDateString(lang, { month: "long", year: "numeric" });
   pop.innerHTML = `<div class="dp"><div class="row"><button id="dpP" aria-label="${esc(t("dp.prev"))}">${ic("chevron-left")}</button><b class="sp" style="text-align:center">${esc(mt.charAt(0).toUpperCase() + mt.slice(1))}</b><button id="dpN" aria-label="${esc(t("dp.next"))}">${ic("chevron-right")}</button></div>
+    ${M ? `<div class="mute" style="text-align:center;margin-top:2px">${esc(t("dp.tot"))}: <b>${sum > 0 ? esc(M.tot(sum)) : "—"}</b></div>` : ""}
+    ${ms.length > 1 ? `<div class="seg" role="tablist" style="margin:10px 0 0">${ms.map(x => `<button type="button" role="tab" data-dpm="${esc(x.id)}" aria-selected="${x === M}">${ic(x.icon)} ${esc(t(x.lbl))}</button>`).join("")}</div>` : ""}
     <div class="dpg">${t("wd").map(x => `<span class="mute">${x}</span>`).join("")}${cells.join("")}</div>
     <div class="row" style="margin-top:10px"><button id="dpT" class="sp">${ic("calendar")} ${t("today")}</button><button id="dpX">${ic("x")} ${t("close")}</button></div></div>`;
   pop.style.display = "flex";
@@ -44,6 +53,7 @@ function dpDraw() {
   $("#dpN").onclick = () => { dpM = dpM.m < 11 ? { y: dpM.y, m: dpM.m + 1 } : { y: dpM.y + 1, m: 0 }; dpDraw(); };
   $("#dpT").onclick = () => { if (dpOk(c, today)) { const f = c.onPick; dpClose(); f(today); } else { dpM = { y: +today.slice(0, 4), m: +today.slice(5, 7) - 1 }; dpDraw(); } };
   $("#dpX").onclick = dpClose;
+  pop.querySelectorAll("[data-dpm]").forEach(b => b.onclick = () => { dayBtn.m[dpOpen] = b.dataset.dpm; dpDraw(); });
   pop.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { const f = c.onPick, k = b.dataset.k; dpClose(); f(k); });
 }
 $("#dpPop").addEventListener("click", e => { if (e.target.id === "dpPop") dpClose(); });
@@ -390,6 +400,14 @@ function whereTab(b) {
   // km per day under each date in the calendar (owner 2026-11-16), same sum as the day's own "x km"
   const dayM = {}; for (let i = 1; i < all.length; i++) { const k = dkey(all[i][0]); if (k === dkey(all[i - 1][0])) dayM[k] = (dayM[k] || 0) + hav(all[i - 1][1], all[i - 1][2], all[i][1], all[i][2]); }
   const kmL = {}; for (const k in dayM) if (dayM[k] >= 50) kmL[k] = (dayM[k] / 1000).toLocaleString(lang, { maximumFractionDigits: dayM[k] < 10e3 ? 1 : 0 }) + " km";
+  // metrics for the picker: km and time on the move; the last 2 days from the points (same as the day's own totals), older from the phone's summary (mv: kid 0.9.88)
+  const kmV = {}, mvV = {}; for (const k in dayM) kmV[k] = dayM[k] / 1000;
+  for (const k of new Set(all.map(p => dkey(p[0])))) { const q = all.filter(p => dkey(p[0]) === k); mvV[k] = journey.mv(q, stopsOf(q), false).ms; }
+  if (nw) for (const k in T.days) if (k < yest) { kmV[k] = T.days[k].km || 0; if (T.days[k].mv != null) mvV[k] = T.days[k].mv; }
+  const dur = n => { const m = Math.round(n / 60000); return m < 60 ? t("dp.m", m) : t("dp.hm", Math.floor(m / 60), String(m % 60).padStart(2, "0")); };
+  const kmT = n => n.toLocaleString(lang, { maximumFractionDigits: n < 10 ? 1 : 0 }) + " km";
+  const mets = [{ id: "km", icon: "route", lbl: "dp.km", v: kmV, cell: n => n >= 0.05 ? kmT(n) : "", tot: kmT }];
+  if (Object.values(mvV).some(x => x > 0)) mets.push({ id: "mv", icon: "clock", lbl: "dp.mv", v: mvV, cell: n => n >= 60000 ? dur(n) : "", tot: fmt });
   if (nw) for (const k in T.days) if (k < yest && T.days[k].km >= 0.05) kmL[k] = hd.km(T.days[k].km);
   const oldest = nw ? [...Object.keys(T.days), st.hist.oldest > 0 ? dkey(st.hist.oldest) : today, ...keys].sort()[0] : "";
   const sp = stopsOf(pts), home = pts.length ? pts[0] : null;
@@ -401,7 +419,7 @@ function whereTab(b) {
   tl.t0 = isToday ? new Date(yy, mm - 1, dd).getTime() : pts.length ? pts[0][0] : 0;
   tl.t1 = isToday ? Math.max(Date.now(), pts.length ? pts[pts.length - 1][0] : 0) : pts.length ? pts[pts.length - 1][0] : 0;
   tl.t = tl.live || tl.play ? (tl.play ? tl.t : tl.t1) : Math.max(tl.t0, Math.min(tl.t1, tl.t));
-  b.innerHTML = `<div class="g2 w"><div><div class="card"><div class="row" style="margin-bottom:4px"><h2 class="sp" style="margin:0">${ic("map-pin")} ${t("where.h")}</h2><div id="days">${dayBtn("trk", { sel: trkDay, ...(nw ? { min: oldest, max: today } : { days: keys }), labels: kmL, onPick: k => { trkDay = k; mv = null; if (nw) delete T.bad[k]; whereTab(b); } })}</div></div>
+  b.innerHTML = `<div class="g2 w"><div><div class="card"><div class="row" style="margin-bottom:4px"><h2 class="sp" style="margin:0">${ic("map-pin")} ${t("where.h")}</h2><div id="days">${dayBtn("trk", { sel: trkDay, ...(nw ? { min: oldest, max: today } : { days: keys }), labels: kmL, metrics: mets, onPick: k => { trkDay = k; mv = null; if (nw) delete T.bad[k]; whereTab(b); } })}</div></div>
     ${pts.length ? `<div class="map" id="map"></div>${scrHtml(pts)}<div class="mute" id="mapInfo" style="margin:6px 0">${ic("pointer")} ${t("where.tap")} · ${dot("on")} ${t("where.start")} · ${dot("bad")} ${t("where.last")}</div>
       <div id="mvTot">${journey.mvHtml(pts, sp, isToday, tl.live ? null : tl.t)}</div>`
     : nw && T.busy === trkDay ? `<p class="mute">${ic("refresh-cw")} ${t("hd.loadDay")}</p>` : nw && T.bad[trkDay] ? alertBox("warn", "triangle-alert", esc(T.bad[trkDay])) : emptyBox("map", t("where.noPts", ic("map-pin")))}

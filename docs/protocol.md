@@ -1495,7 +1495,7 @@ Only volume, brightness, screen timeout and Do Not Disturb; anything else goes t
   day, seconds from the day's local midnight, oldest first (pieces <= 10 s apart joined, < 3 s dropped, the home app left out,
   newest 600 kept). From Android's usage events, which the phone keeps ~7-10 days: an older day has `s: []`. No usage access = no `use`.
   Plus (2026-12-07) `"trk": [[t, lat, lon, acc], ...]` = that day's location points (oldest first, at most 1500: still evenly thinned, `"trkCut": true`),
-  `"tdays": {"yyyy-MM-dd": {"n", "km"}}` (every day with location points, same as `/track?summary=1`) and `"bat": [[t, pct, charging 0/1], ...]`
+  `"tdays": {"yyyy-MM-dd": {"n", "km", "mv"}}` (`mv` = ms on the move, kid 0.9.88: day span minus stops of >= 5 min within 100 m, like the page) (every day with location points, same as `/track?summary=1`) and `"bat": [[t, pct, charging 0/1], ...]`
   (that day's battery points, at most 400). Missing `trk` = older phone (use state `track` / LAN `/track`). The worker keeps `MAX_LOGDAY` = 160 KB per day (was 100 KB).
 - Relay, same shape as "Device health": parent `POST /c/<id>/logday {"day"}` asks and gets `{"logday": <last stored copy of that day +
   "at"> | null, "asked": <worker ms>, "seen": ms}`; `GET /c/<id>/logday?day=` only reads. While asked (< 2 min, memory, up to 8 days)
