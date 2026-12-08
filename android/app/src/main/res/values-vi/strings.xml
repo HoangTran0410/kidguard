@@ -1256,4 +1256,9 @@
     <string name="ch_histtrim">Cảnh báo bộ nhớ</string>
     <string name="hist_trim_title">Bộ nhớ gần đầy</string>
     <string name="hist_trim_text">Đã xoá lịch sử cũ nhất để có chỗ trống.</string>
+    <string name="log_app_removed">Bố mẹ gỡ app: %1$s</string>
+    <string name="log_app_installed">Bố mẹ cài app: %1$s</string>
+    <string name="log_app_get">Bố mẹ mở Play Store cho: %1$s</string>
+    <string name="notif_app_removed">Bố mẹ đã gỡ %1$s</string>
+    <string name="notif_app_installed">Bố mẹ đã cài %1$s</string>
 </resources>

@@ -1279,4 +1279,9 @@
     <string name="ch_histtrim">Storage warning</string>
     <string name="hist_trim_title">Storage is almost full</string>
     <string name="hist_trim_text">The oldest history was deleted to free space.</string>
+    <string name="log_app_removed">Parent removed app: %1$s</string>
+    <string name="log_app_installed">Parent installed app: %1$s</string>
+    <string name="log_app_get">Parent opened Play Store for: %1$s</string>
+    <string name="notif_app_removed">Parent removed %1$s</string>
+    <string name="notif_app_installed">Parent installed %1$s</string>
 </resources>

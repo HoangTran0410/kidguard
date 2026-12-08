@@ -870,6 +870,9 @@ class Guard : Service() {
         "uiUpdate" -> if (UiServe.hub(this).checkAsync(0)) "ok" else "busy"   // the page polls /ui/pack.json for the result
         "devOff" -> devOff()
         "tsInstall" -> Ts.openInstall(this)
+        "appRemove" -> AppInst.remove(this, c.optString("pkg"))
+        "appGet" -> AppInst.get(this, AppInstLogic.pkgOf(c.optString("pkg")) ?: "")
+        "apkInstall" -> AppInst.install(this, c.optString("file"))
         "bankEnd" -> bankEnd()
         "adbShell" -> { SelfAdb.invalidate(); AutoGrant.soon(); Shell.run(this, c.optString("cmd")) }
         "shClear" -> Shell.clear()

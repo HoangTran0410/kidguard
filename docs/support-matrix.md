@@ -49,6 +49,8 @@ Cột "Relay": chức năng có đi qua Relay được không (LAN / Tailscale /
 | App ngân hàng: tạm tắt VPN (`vpnPause`) | ✅ | ⚠️ | ⚠️ | ⚠️ | ✅ | Chỉ tắt được Tailscale. DO: gỡ tạm cả "VPN luôn bật" rồi đặt lại. CB: "VPN luôn bật" đặt trong Cài đặt thì không gỡ được (trang báo `vpnStuck`). Trong lúc tắt không vào qua Tailscale; relay vẫn chạy. |
 | Dọn máy (ẩn app cài sẵn) | ✅ | ❌ | ❌ | ✅ | ✅ | +adb: `pm disable-user`, chỉ trên Wi-Fi |
 | Xoá dữ liệu app (`clearData`) | ✅ (API 28+) | ❌ | ❌ | ✅ | ✅ | |
+| Cài / gỡ app từ xa (`apkInstall`, `appRemove`) | ✅ im lặng | ⚠️ | ⚠️ | ✅ im lặng | ✅ im lặng | DO: PackageInstaller. +adb: `pm install -r` / `pm uninstall --user 0`. Không adb: hộp thoại hệ thống, con bấm OK (cần quyền nền + "cài app không rõ nguồn"). Không chạy ở Home |
+| Mở trang Play của app (`appGet`) | ✅ | ⚠️ | ⚠️ | ⚠️ | ✅ | Con tự bấm Cài; cần quyền mở app từ nền |
 | Xoá cache mọi app (`clearCache`) | ⚠️ | ❌ | ❌ | ✅ | ✅ | Cần adb riêng của KidGuard ở cả 2 chế độ (`pm trim-caches`); không xoá cache từng app được |
 | Sức khoẻ máy: điểm + kiểm tra (`state.health`) | ✅ | ✅ | ✅ | ✅ | — | Không cần adb. Thiếu giá trị nào thì bỏ kiểm tra đó (vd. "chặn cài ngoài" chỉ có ở Device Owner) |
 | Hạn chế app chạy nền (`bgLimit` / `bgRestore`) | ⚠️ | ❌ | ❌ | ✅ | ✅ | Cần adb riêng của KidGuard (`cmd appops RUN_ANY_IN_BACKGROUND`); release trả lại |

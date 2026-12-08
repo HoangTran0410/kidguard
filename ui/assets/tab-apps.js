@@ -34,6 +34,7 @@ function appsList(b) {
   // "trinh duyet" finds "Trình duyệt"; the package name matches as typed
   const visible = () => { const raw = sel.q.trim().toLowerCase(), q = qsFold(raw); return st.apps.filter(x => !x.protected && pass(x) && (!raw || (q && qsFold(x.label).includes(q)) || x.pkg.toLowerCase().includes(raw))); };
   b.innerHTML = `<div><div class="row"><b class="sp">${t("apps.h", st.apps.length)}</b><button id="selTog" class="sm${sel.on ? " pri" : ""}">${sel.on ? ic("x") + " " + t("sel.exit") : ic("square-check") + " " + t("sel.on")}</button></div>
+    <button type="button" id="apInst" class="sm" style="width:100%;margin-top:8px">${ic("download")} ${t("ap.inst")}</button>
     <input id="f-q" type="search" value="${esc(sel.q)}" placeholder="${esc(t("apps.search"))}" aria-label="${esc(t("apps.search"))}" style="width:100%;margin:10px 0 6px">
     ${chipRow(FILT.map(([v, n]) => chipBtn(`data-f="${v}"`, n, sel.f === v)), { scroll: 1, id: "flt" })}
     <div id="list"></div><p class="mute">${ic("lightbulb")} ${t("apps.tip")}</p></div>
@@ -44,7 +45,7 @@ function appsList(b) {
     // one slim header (count + select all/none) and one sideways-scrolling row of actions: ~2 rows on a phone, not 5
     const all = visible().length > 0 && visible().every(x => sel.set.has(x.pkg));
     bar.innerHTML = `<div class="row nw"><b class="sp">${ic("check")} ${t("sel.n", n)}</b><button class="sm" id="selAllNone">${all ? ic("square") + " " + t("sel.none") : ic("square-check") + " " + t("sel.all")}</button></div>
-      <div class="chips scroll" style="margin-top:6px"><button ${dis} data-a="block" class="bad">${ic("octagon-x")} ${t("block")}</button><button ${dis} data-a="unblock">${ic("circle-check")} ${t("unblock")}</button><button ${dis} data-a="allow">${ic("star")} ${t("allow")}</button><button ${dis} data-a="lim">${ic("timer")} ${t("limitX")}</button><button ${dis} data-a="unlim">${ic("trash-2")} ${t("unlimit")}</button><button ${dis} data-a="approve">${ic("thumbs-up")} ${t("approve")}</button></div>
+      <div class="chips scroll" style="margin-top:6px"><button ${dis} data-a="rm" class="bad"${kidOld("0.9.87") ? " hidden" : ""}>${ic("trash-2")} ${t("ap.rmBtn")}</button><button ${dis} data-a="block" class="bad">${ic("octagon-x")} ${t("block")}</button><button ${dis} data-a="unblock">${ic("circle-check")} ${t("unblock")}</button><button ${dis} data-a="allow">${ic("star")} ${t("allow")}</button><button ${dis} data-a="lim">${ic("timer")} ${t("limitX")}</button><button ${dis} data-a="unlim">${ic("trash-2")} ${t("unlimit")}</button><button ${dis} data-a="approve">${ic("thumbs-up")} ${t("approve")}</button></div>
       ${sel.limOpen ? `<div class="row" style="margin-top:6px"><input id="f-lim" type="number" min="1" max="1440" step="5" inputmode="numeric" placeholder="${esc(t("minPerDay"))}" aria-label="${esc(t("minPerDay"))}" style="width:9em"><button id="limOk" class="pri" ${dis}>${ic("circle-check")} ${t("apply")}</button></div>` : ""}`;
     const clr = p => { edit.blocked = edit.blocked.filter(x => x !== p); edit.allow = edit.allow.filter(x => x !== p); delete edit.appMin[p]; };
     // k: "bulk.<k>" asks "Block 3 apps?", "bulk.<k>Done" says "Blocked 3 apps"; m: minutes for "lim"
@@ -57,6 +58,7 @@ function appsList(b) {
     bar.querySelectorAll("[data-a]").forEach(x => x.onclick = () => {
       const a = x.dataset.a;
       if (a === "block") apply("block", p => { clr(p); edit.blocked.push(p); });
+      else if (a === "rm") appsList.rmMany([...sel.set].map(p => st.apps.find(y => y.pkg === p)).filter(y => y && !y.noClear && !y.protected));
       else if (a === "unblock") apply("unblock", p => { edit.blocked = edit.blocked.filter(v => v !== p); });
       else if (a === "allow") apply("allow", p => { clr(p); edit.allow.push(p); });
       else if (a === "unlim") apply("unlim", p => { delete edit.appMin[p]; });
@@ -118,11 +120,56 @@ function appsList(b) {
     const want = sel.n; if (vis.length) do more(); while (shown < Math.min(want, vis.length));
     drawBar();
   };
+  $("#apInst").onclick = () => appsList.inst();
   $("#f-q").oninput = e => { sel.q = e.target.value; sel.n = 40; draw(); };
   $("#selTog").onclick = () => { sel.on = !sel.on; sel.set.clear(); sel.limOpen = false; appsList(b); };
   b.querySelectorAll("#flt [data-f]").forEach(x => x.onclick = () => { sel.f = x.dataset.f; sel.n = 40; appsList(b); });
   draw();
 }
+
+// Remote uninstall / install (commands appRemove, appGet, apkInstall; docs/protocol.md). Silent on Device Owner or basic + adb, else the child taps OK.
+appsList.silent = () => !!(st && (st.owner || (st.sh && st.sh.can)));
+appsList.rmMany = async list => {
+  if (!list.length) return toast("warn|" + t("sel.noneYet"));
+  const names = list.slice(0, 6).map(a => a.label).join(", ") + (list.length > 6 ? " +" + (list.length - 6) : "");
+  if (!(await ask(t("ap.rmAsk", names) + (appsList.silent() ? "" : "\n\n" + t("ap.needOk")), t("ap.rmBtn"), true))) return;
+  const k = cur; sel.set.clear();
+  for (const a of list) { if (k !== cur) break; await cmd({ type: "appRemove", pkg: a.pkg }, t("ap.rmSent", a.label), false); }
+  setTimeout(refresh, 3000);
+};
+appsList.inst = () => {
+  const noteOk = t(appsList.silent() ? "ap.apkSilent" : "ap.needOk");
+  sheet(`<div class="dp" role="dialog" aria-modal="true" aria-labelledby="askT">${sheetHead("download", t("ap.inst"))}
+    <b>${ic("puzzle")} ${t("ap.play")}</b>
+    <p class="mute" style="margin:4px 0 8px">${t("ap.playD")}</p>
+    <input id="apLink" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(t("ap.linkPh"))}" aria-label="${esc(t("ap.linkPh"))}" style="width:100%;margin-bottom:8px">
+    <button type="button" class="pri" id="apPlay" style="width:100%">${ic("external-link")} ${t("ap.openPlay")}</button>
+    <hr style="margin:16px 0;border:0;border-top:1px solid var(--line,#8884)">
+    <b>${ic("package")} ${t("ap.apk")}</b>
+    <p class="mute" style="margin:4px 0 8px">${t("ap.apkD")} ${noteOk}</p>
+    <input id="apFile" type="file" accept=".apk,application/vnd.android.package-archive" hidden>
+    <button type="button" id="apPick" style="width:100%">${ic("upload")} ${t("ap.pick")}</button></div>`, (pop, done) => {
+    pop.querySelector("#apPlay").onclick = () => {
+      const v = pop.querySelector("#apLink").value.trim(), m = /[?&]id=([A-Za-z][\w]*(?:\.\w+)+)/.exec(v), p = m ? m[1] : v;
+      if (!/^[A-Za-z][\w]*(\.\w+)+$/.test(p)) return toast("warn|" + t("ap.badLink"));
+      done(true); cmd({ type: "appGet", pkg: p }, t("ap.playSent"), false);
+    };
+    pop.querySelector("#apPick").onclick = () => pop.querySelector("#apFile").click();
+    pop.querySelector("#apFile").onchange = e => {
+      const f = e.target.files[0]; if (!f) return;
+      if (!/\.apk$/i.test(f.name)) return toast("warn|" + t("ap.apkBad"));
+      done(true);
+      const k = cur; fxSend([f]); const job = fx.jobs[0];
+      if (!job || job.file !== f) return;
+      toast("send|" + t("ap.apkSending", f.name));
+      // the file goes through the file transfer first; the install command follows once the phone has it
+      const wait = setInterval(() => {
+        if (k !== cur || job.state === "err" || job.state === "stop") { clearInterval(wait); if (job.state === "err") toast("err|" + job.err); return; }
+        if (job.state === "done" && job.fid) { clearInterval(wait); cmd({ type: "apkInstall", file: job.fid }, t("ap.apkSent", f.name), false); }
+      }, 800);
+    };
+  });
+};
 
 // v0.8 phone clean-up: hide preinstalled bloat (owner), clear an app's data (owner, Android 9+), heaviest apps (both modes)
 // Hiding is edited as a draft (hideDraft, only while it differs from rules.hidden) and saved with ONE rules update.

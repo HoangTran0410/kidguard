@@ -191,6 +191,9 @@ v0.4:
   once its 100.x address is up finds itself in `GET /tailnet/-/devices` and `POST /device/<id>/key {"keyExpiryDisabled": true}`
   (state `ts.noExpiry` true), then drops the token (also after 5 failed tries, or a 401/403). With a plain auth key
   `noExpiry` stays false and the page shows the manual "Disable key expiry" step (Tailscale signs a node out after 180 days).
+- `appRemove {pkg}` (0.9.87, code `ar`, deliver-once, SHORT, not PIN-gated, `AppInst.remove`): uninstall an app AND its data. Device Owner: `PackageInstaller.uninstall` (silent); basic + working self-shell: `pm uninstall --user 0 <pkg>` (silent, no `-k`); otherwise the system uninstall screen is opened (`ACTION_DELETE`, needs the background-start right) and the answer `ok` means "screen shown, the child taps OK". Answers `ok` | `bad pkg` | `protected` (KidGuard, parent app, Tailscale set up through us, bank / protected / never-hide set) | `system app` | `not installed` | `no bg start` | `unsupported` (Home flavor) | `failed`. Phone writes a log line and a notification "Bố mẹ đã gỡ X".
+- `appGet {pkg}` (0.9.87, code `ag`, SHORT, `AppInst.get`): open the Play Store page `market://details?id=<pkg>` (fallback https) on the child's screen; the child taps Install. The phone also accepts a pasted Play link in `pkg`. Answers `ok` | `bad pkg` | `no bg start` | `unsupported`.
+- `apkInstall {file}` (0.9.87, code `ax`, deliver-once, SHORT, `AppInst.install`): install the APK the parent already sent through the file transfer (`file` = the id of the received file, 16 hex). The phone copies it to its external files dir `apkin/`, checks zip header + package (never KidGuard / protected apps), installs: Device Owner = silent PackageInstaller session; basic + self-shell = `pm install -r` (silent); else the system install screen (needs "install unknown apps" for us = `REQUEST_INSTALL_PACKAGES`, answer `no install right` otherwise). The copy is deleted after. Answers `ok` | `bad id` | `no such file` | `bad size` (> 400 MB) | `not an apk` | `protected` | `no bg start` | `no install right` | `failed[: reason]`. The page tells "silent or child taps OK" from state `owner` / `sh.can`.
 - `tsInstall` (2026-11-16, repeatable, SHORT, not PIN-gated, `Ts.openInstall`): open Tailscale on the child's screen: the app if installed, else its Play Store page (`market://details?id=com.tailscale.ipn`, https if no Store). Needs the background-start right (Device Owner, or "display over other apps" in basic mode); result `ok | no bg start | failed | unsupported`. A person at the child phone still taps Install and signs in (basic mode cannot do that for them). State `ts.installed` / `ts.up` / `ts.ip` are read live from the phone (package + a 100.64/10 address on a `tun*` interface), also when KidGuard never set Tailscale up; `ts.up` false with `installed` = signed out or switched off (not told apart).
 - `tailscaleOff`: undo all of it and uninstall Tailscale (also done by `release`). In the worker whitelist.
 v0.9.6:
@@ -366,6 +369,9 @@ relay (`relay`, `tailscale`) have no code. A new relay command = a new row here,
 | `snap` | `sn` |
 | `histClear` | `hz` |
 | `histExport` | `hq` |
+| `appRemove` | `ar` |
+| `appGet` | `ag` |
+| `apkInstall` | `ax` |
 | `lock` | `lk` |
 | `locate` | `lc` |
 | `message` | `ms` |

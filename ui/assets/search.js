@@ -24,7 +24,7 @@ const QS = [
   ["set", "s-hist", "", "hard-drive", ["hd.h", "sd.hist", "hd.clear", "hd.exp", "hd.impH"]], ["set", "s-upd", "", "refresh-cw", ["upd.h", "sd.upd", "upd.auto"]], ["set", "s-kid", "", "user", ["set.name", "keep.h", "wz.redo", "rx.h"]],
   ["set", "s-tg", "", "send", ["tg.h", "tg.d"]], ["set", "s-feat", "", "list-checks", ["ft.h", "ft.d"]],
   ["set", "s-paired", "", "smartphone", ["paired.h", "sd.paired"]], ["set", "s-danger", "", "octagon-x", ["set.danger", "sd.danger"]],
-  ["apps", "a-apps", "", "puzzle", ["as.list", "ap.appsD", "apps.search"]], ["apps", "a-clean", "", "eye-off", ["as.clean", "ap.cleanD", "clean.h"]],
+  ["apps", "a-apps", "", "puzzle", ["as.list", "ap.appsD", "apps.search", "ap.inst", "ap.rmBtn"]], ["apps", "a-clean", "", "eye-off", ["as.clean", "ap.cleanD", "clean.h"]],
   ["apps", "a-health", "", "heart-pulse", ["hl.h", "hl.sub", "hl.review", "hl.bg.h", "hl.kc"]], ["apps", "a-space", "", "hard-drive", ["clean.heavy", "ap.spaceD"]],
   ["seen", "#seenNotif", "", "bell", ["seen.nh", "seen.p", "seen.non"]],
   ["seen", "#seenCam", "", "camera", ["seen.ch", "seen.con", "snap.h", "snap.hist", "cam.h", "cam.go"]],
