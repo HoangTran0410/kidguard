@@ -86,6 +86,15 @@ class HistStoreTest {
         assertEquals(3, end.n["1970-02-20"])
     }
 
+    @Test fun dayKmDropsSpikeWhileTheRoadGoesOn() {
+        // owner 2026-12-10 screenshot: spike 3.7 km out, 2.3 km back, the road went on 1.5 km in those 2 min
+        val utc = TimeZone.getTimeZone("UTC"); val m = 60_000L; val t0 = 50 * d + 3_600_000L
+        val k = HistLogic.DayKm(utc)
+        listOf(doubleArrayOf(10.80, 106.60), doubleArrayOf(10.805, 106.60), doubleArrayOf(10.83, 106.625), doubleArrayOf(10.8185, 106.60), doubleArrayOf(10.823, 106.60))
+            .forEachIndexed { i, p -> k.add(t0 + i * m, p[0], p[1], 20) }
+        assertEquals(2.56, k.km["1970-02-20"]!!, 0.05); assertEquals(4, k.n["1970-02-20"])
+    }
+
     @Test fun dayKmIgnoresJitterAtHome() {
         // owner 2026-12-10: phone left at home all evening, a fix every 10 min wandering 40-120 m (accuracy 30-80 m)
         val utc = TimeZone.getTimeZone("UTC"); val m = 60_000L; val t0 = 50 * d + 3_600_000L

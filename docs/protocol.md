@@ -499,6 +499,7 @@ cookies), `OPTIONS` = `204`. Command `type`s are codes ("Command codes" above).
   all phone-minted (`km`) tokens one shared counter; so guessing with the link never locks a parent's browser out.
   No PIN known: only the FIRST parent may join (`pin:"none"`), later ones `403 {"error":"invite needed"}`.
 - `POST /c/<id>/invite {}` (a parent token) -> `{inv: 32 hex, exp}`: one use, 10 min, <= 5 open. `POST /c/<id>/join
+  `POST /c/<id>/invite {"drop": inv}` (2026-12-10) -> `{dropped: n}`: that open invite stops working now (page "Huỷ mã" on the move-to-new-phone code; the code may hold only the kids the parent ticked).
   {name, kind, inv}` with NO `X-KG-Token` -> same reply with `pin:"inv"`; used / expired / unknown `403`. Two parents
 - Move to a new phone (2026-11-23, page only, `xfer` in `app-set.js`): the old phone makes one invite per kid that has a
   relay link and shows ONE QR `${SITE}/app/#mv=<urlencoded JSON [[relay origin, id, inv, kid name], ...]>` (<= 20 kids;
@@ -765,10 +766,10 @@ Steps 1-6 are identical on all four paths. `SelfSetup` omits steps 7-8 (`am star
 - Page: the battery cell of "Điện thoại của con" opens a sheet: 2-day line chart (green = charging, touch = time + %),
   drain %/h over unplugged stretches of the last 24 h, last charge (from - to, % -> %). No `batLog` (older kid app) =
   "update KidGuard on the kid's phone".
-- LAN: `GET /api/track` -> `{"track": [[t, lat, lon, acc], ...]}`, oldest first. Range (2026-12-07, history is no longer capped, see "History storage"):
+- LAN: `GET /api/track` -> `{"track": [[t, lat, lon, acc(, kmh)], ...]}`, oldest first (`kmh` = GPS Doppler speed, kid 0.9.95, only on GPS fixes that have one; history DB v5 column `s`, -1 = none). Range (2026-12-07, history is no longer capped, see "History storage"):
   `?from=<ms>&to=<ms>` (to exclusive) or `?day=yyyy-MM-dd` (phone time zone) or the old `?days=1..7` (since local midnight N-1 days ago; still
   works for old pages). At most 20,000 points per answer (the newest kept; `"cut": true` when older ones were left out). `?summary=1` ->
-  `{"days": {"yyyy-MM-dd": {"n": points, "km": 12.3}}}` for every day with points (km = sum of the hops, hops over 5 km/min ignored = GPS jumps; kid 0.9.93: GPS spikes left out first, `HistLogic.spike` = page `journey.clean`: 1-3 points >= 800 m from the points before and after, which are closer than half that, within 20 min, out or back > 90 km/h; `n` counts the kept points; kid 0.9.94 also asks GPS once at record time when a fix lands >= 800 m away with no GPS motion, see docs/decisions/enforcement.md).
+  `{"days": {"yyyy-MM-dd": {"n": points, "km": 12.3}}}` for every day with points (km = sum of the hops, hops over 5 km/min ignored = GPS jumps; kid 0.9.93: GPS spikes left out first, `HistLogic.spike` = page `journey.clean`: 1-3 points >= 800 m from the points before and after, which are closer than half that, within 60 min, out or back > 90 km/h; `n` counts the kept points; kid 0.9.94 also asks GPS once at record time when a fix lands >= 800 m away with no GPS motion, see docs/decisions/enforcement.md).
   Relay: no `/track` route; one day rides in the `logday` answer (`"trk"`, `"tdays"`, below), the last 2 days in state `track`.
 - Page "Vị trí" tab: map of the chosen day (Hôm nay / Hôm qua; via LAN also older days) drawn WITHOUT external
   scripts: OSM tiles as <img> (`https://tile.openstreetmap.de/{z}/{x}/{y}.png` first, `https://tile.openstreetmap.org/...`
@@ -1513,7 +1514,7 @@ Only volume, brightness, screen timeout and Do Not Disturb; anything else goes t
   Plus (2026-11-16) `"use": {"p": [package], "s": [[index into p, start s, end s], ...]}`: each time an app was in front that
   day, seconds from the day's local midnight, oldest first (pieces <= 10 s apart joined, < 3 s dropped, the home app left out,
   newest 600 kept). From Android's usage events, which the phone keeps ~7-10 days: an older day has `s: []`. No usage access = no `use`.
-  Plus (2026-12-07) `"trk": [[t, lat, lon, acc], ...]` = that day's location points (oldest first, at most 1500: still evenly thinned, `"trkCut": true`),
+  Plus (2026-12-07) `"trk": [[t, lat, lon, acc(, kmh)], ...]` = that day's location points (oldest first, at most 1500: still evenly thinned, `"trkCut": true`),
   `"tdays": {"yyyy-MM-dd": {"n", "km", "mv"}}` (`mv` = ms on the move, kid 0.9.88: day span minus stops of >= 5 min within 100 m, like the page) (every day with location points, same as `/track?summary=1`) and `"bat": [[t, pct, charging 0/1], ...]`
   (that day's battery points, at most 400). Missing `trk` = older phone (use state `track` / LAN `/track`). The worker keeps `MAX_LOGDAY` = 160 KB per day (was 100 KB).
 - Relay, same shape as "Device health": parent `POST /c/<id>/logday {"day"}` asks and gets `{"logday": <last stored copy of that day +

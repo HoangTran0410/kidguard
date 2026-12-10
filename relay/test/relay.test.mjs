@@ -707,6 +707,7 @@ r=await Q("rules",A,{dailyMin:60},"PUT");j=await r.json();r=await Q("sync",Tq,{}
 r=await Q("invite",A,{});j=await r.json();const inv=j.inv;ck("parents: invite = 32 hex, 10 min",r.status==200&&/^[0-9a-f]{32}$/.test(inv)&&j.exp-Date.now()>590e3);
 r=await Q("join",null,{inv,name:"Mẹ",kind:"web"});j=await r.json();const M=j.token;ck("parents: an invite joins without the PIN",r.status==200&&/^[0-9a-f]{48}$/.test(M)&&j.pin=="inv");
 ck("parents: an invite works once",(await Q("join",null,{inv,name:"Kid",kind:"web"})).status==403);
+{const d=(await (await Q("invite",A,{})).json()).inv;r=await Q("invite",A,{drop:d});ck("parents: invite drop",r.status==200&&(await r.json()).dropped==1);ck("parents: a dropped invite 403",(await Q("join",null,{inv:d,name:"X",kind:"web"})).status==403);}
 ck("parents: a made-up invite 403",(await Q("join",null,{inv:hx(16),name:"Kid"})).status==403);
 ck("parents: invited browser opens (unlocked 12 h)",(await Q("state",M)).status==200);
 r=await Q("parents",M);j=await r.json();ck("parents: list has both, me marked, pinKnown",j.parents.length==2&&j.parents.find(p=>p.me).name=="Mẹ"&&j.pinKnown===true);

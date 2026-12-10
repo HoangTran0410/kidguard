@@ -62,27 +62,36 @@ const dkey = t => { const d = new Date(t); return d.getFullYear() + "-" + String
 const hav = (a, b, c, d) => { const R = 6371000, r = Math.PI / 180, dl = (c - a) * r, dn = (d - b) * r, x = Math.sin(dl / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
 const wx = lon => (lon + 180) / 360, wy = lat => { const s = Math.sin(lat * Math.PI / 180); return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); };   // world fraction 0..1
 function allTrack() { const m = new Map(); trk.concat(st.track || [], hd.pts()).forEach(p => m.set(p[0], p)); return journey.clean([...m.values()].sort((a, b) => a[0] - b[0])); }
-// GPS spike (owner 2026-12-10: a fix 3 km off for a minute, then back = +6 km): 1-3 points >= 800 m from the points before and after them, which are
-// closer to each other than half that within 20 min, out or back faster than 90 km/h, are left out of the map, km and time. Same rule as HistLogic.spike.
+// GPS spike (owner 2026-12-10: a fix 3 km off for a minute, then back = +6 km): 1-3 points >= 800 m from the points before and after them, the
+// detour (out + back) at least 2.5 x the straight way between those two, within 60 min (a still phone stores a point per 10-60 min), out or back faster than 90 km/h: left out of the
+// line, km and time, drawn apart as "odd" (out.odd, owner: "highlight để user biết chấm này khác lạ"). Same rule as HistLogic.spike.
 journey.clean = pts => {
-  const M = 800, V = 25, run = 3, real = p => p && p.length > 2 && p[1] != null, out = []; let a = null;
-  const sp = (r, c) => { if (c[0] - a[0] > 12e5 || hav(a[1], a[2], r[0][1], r[0][2]) < M) return false;
-    const f0 = hav(a[1], a[2], r[0][1], r[0][2]), l0 = hav(r[r.length - 1][1], r[r.length - 1][2], c[1], c[2]); if (l0 < M || hav(a[1], a[2], c[1], c[2]) > Math.min(f0, l0) / 2) return false;
+  const M = 800, V = 25, run = 3, real = p => p && p.length > 2 && p[1] != null, out = [], odd = []; let a = null;
+  const sp = (r, c) => { if (c[0] - a[0] > 36e5 || hav(a[1], a[2], r[0][1], r[0][2]) < M) return false;
+    const f0 = hav(a[1], a[2], r[0][1], r[0][2]), l0 = hav(r[r.length - 1][1], r[r.length - 1][2], c[1], c[2]); if (l0 < M || f0 + l0 < 2.5 * hav(a[1], a[2], c[1], c[2])) return false;
     const v = (x, y) => hav(x[1], x[2], y[1], y[2]) / Math.max(1, (y[0] - x[0]) / 1000), f = r[0], l = r[r.length - 1]; return v(a, f) > V || v(l, c) > V; };
   for (let i = 0; i < pts.length;) {
     const p = pts[i];
     if (!real(p)) { out.push(p); i++; continue; }
     let k = 0;
     if (a) for (let j = 1; j <= run && i + j < pts.length; j++) { const r = pts.slice(i, i + j); if (!r.every(real) || !real(pts[i + j])) break; if (sp(r, pts[i + j])) { k = j; break; } }
-    if (k) { i += k; continue; }
+    if (k) { odd.push(...pts.slice(i, i + k)); i += k; continue; }
     out.push(p); a = p; i++;
   }
-  return journey.snap(out);
+  const r = journey.snap(out); r.odd = odd; return r;
 };
 // GPS jitter (owner 2026-12-10: a phone left at home at night wanders tens to hundreds of metres): a point within
 // max(100 m (the stop radius), twice the worse accuracy of the two (~95 %), at most 300 m) of the spot it stays at is drawn and counted AT that spot (time kept), so
 // it adds no km, keeps the stop whole and draws one dot. A much sharper fix (accuracy under half) moves the spot to it.
 // Same rule as HistLogic.Snap (phone day km / time).
+// Speed at a point (owner 2026-12-10): the phone's GPS speed (5th field, kid 0.9.95, km/h) when it has one, else ~ straight-line
+// distance / time from the point before (<= 20 min apart; a snapped still point reads 0 and shows nothing).
+journey.spd = (p, q) => {
+  if (p && p.length > 4 && p[4] >= 0) return t("where.spd", Math.round(p[4]));
+  if (!q || q.length < 3 || p[0] <= q[0] || p[0] - q[0] > 12e5) return "";
+  const v = Math.round(hav(q[1], q[2], p[1], p[2]) / ((p[0] - q[0]) / 1000) * 3.6);
+  return v >= 1 ? t("where.spdAvg", v) : "";
+};
 journey.snap = pts => {
   let s = null;
   return pts.map(p => {
@@ -252,14 +261,17 @@ function drawMap(pts) {
   const line = xy.map(q => q.map(v => v.toFixed(1)).join(",")).join(" ");
   const last = pts.length - 1, r = pts.length > 150 ? 3 : 5;
   const dots = xy.map((q, i) => `<circle data-i="${i}" cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="${i === 0 || i === last ? 8 : r}" fill="${i === 0 ? "#16a34a" : i === last ? "#dc2626" : "#2563eb"}" stroke="#fff" stroke-width="2"/>`).join("");
+  // odd points (journey.clean: GPS spike): hollow dashed orange, off the line, tap = why
+  const odd = (tl.odd || []).map((p, i) => `<circle data-o="${i}" cx="${(wx(p[2]) * S - left).toFixed(1)}" cy="${(wy(p[1]) * S - top).toFixed(1)}" r="7" fill="#fff" fill-opacity=".85" stroke="#f59e0b" stroke-width="3" stroke-dasharray="4 3"/>`).join("");
   const zs = ((edit || st.rules || {}).zones || []).filter(zoneOk).map(z => {
     const mpp = 156543.03392 * Math.cos(+z.lat * Math.PI / 180) / 2 ** mv.z, cx = wx(+z.lng) * S - left, cy = wy(+z.lat) * S - top;
     return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${Math.max(3, (z.r || 150) / mpp).toFixed(1)}" fill="#16a34a" fill-opacity=".14" stroke="#16a34a" stroke-width="2" style="pointer-events:none"/><text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" text-anchor="middle" font-size="12" font-weight="600" fill="#166534" stroke="#fff" stroke-width="3" paint-order="stroke" style="pointer-events:none">${esc(z.name)}</text>`;
   }).join("");
   // the whole day faded, the part already "passed" on the timeline solid, the kid's marker at the scrubber time on top
-  box.innerHTML = `<div class="layer" id="mlayer">${html}<svg width="${w}" height="${h}" style="left:0;top:0">${zs}<polyline points="${line}" fill="none" stroke="#2563eb" stroke-width="3" stroke-opacity=".3" stroke-linejoin="round" style="pointer-events:none"/><polyline id="mPass" points="" fill="none" stroke="#2563eb" stroke-width="4" stroke-opacity=".9" stroke-linejoin="round" stroke-linecap="round" style="pointer-events:none"/>${dots}<g id="mNow" style="pointer-events:none"></g></svg></div>
+  box.innerHTML = `<div class="layer" id="mlayer">${html}<svg width="${w}" height="${h}" style="left:0;top:0">${zs}<polyline points="${line}" fill="none" stroke="#2563eb" stroke-width="3" stroke-opacity=".3" stroke-linejoin="round" style="pointer-events:none"/><polyline id="mPass" points="" fill="none" stroke="#2563eb" stroke-width="4" stroke-opacity=".9" stroke-linejoin="round" stroke-linecap="round" style="pointer-events:none"/>${dots}${odd}<g id="mNow" style="pointer-events:none"></g></svg></div>
     ${mapZB()}${mapAttr}${tileDead ? mapFail() : ""}`;
-  box.querySelectorAll("circle[data-i]").forEach(c => c.onclick = () => { if (box._moved) return; const p = pts[+c.dataset.i]; $("#mapInfo").textContent = `${hhmm(p[0])} · ${t("acc", "±" + Math.round(p[3] || 0))}`; scrPlay(false); scrSet(p[0], false); });
+  box.querySelectorAll("circle[data-i]").forEach(c => c.onclick = () => { if (box._moved) return; const i = +c.dataset.i, p = pts[i], v = journey.spd(p, pts[i - 1]); $("#mapInfo").textContent = `${hhmm(p[0])} · ${t("acc", "±" + Math.round(p[3] || 0))}${v ? " · " + v : ""}`; scrPlay(false); scrSet(p[0], false); });
+  box.querySelectorAll("circle[data-o]").forEach(c => c.onclick = () => { if (box._moved) return; const p = tl.odd[+c.dataset.o]; $("#mapInfo").innerHTML = `<b style="color:#d97706">${ic("triangle-alert")} ${t("where.odd")}</b> · ${hhmm(p[0])} · ${t("acc", "±" + Math.round(p[3] || 0))}<br>${t("where.oddWhy")}`; });
   scrPaint(false);
 }
 // --- timeline scrubber (Google Maps Timeline / Life360 history): one track for the day, thumb = a moment, the map shows where ---
@@ -488,12 +500,12 @@ function whereTab(b) {
   // timeline range: today 00:00 -> now, a past day its first -> last point
   const isToday = trkDay === today, [yy, mm, dd] = trkDay.split("-").map(Number);
   if (tl.day !== trkDay) { scrPlay(false); tl.day = trkDay; tl.live = true; }
-  tl.pts = pts; tl.sp = sp;
+  tl.pts = pts; tl.sp = sp; tl.odd = (all.odd || []).filter(p => dkey(p[0]) === trkDay);
   tl.t0 = isToday ? new Date(yy, mm - 1, dd).getTime() : pts.length ? pts[0][0] : 0;
   tl.t1 = isToday ? Math.max(Date.now(), pts.length ? pts[pts.length - 1][0] : 0) : pts.length ? pts[pts.length - 1][0] : 0;
   tl.t = tl.live || tl.play ? (tl.play ? tl.t : tl.t1) : Math.max(tl.t0, Math.min(tl.t1, tl.t));
   b.innerHTML = `<div class="g2 w"><div><div class="card"><div class="row" style="margin-bottom:4px"><h2 class="sp" style="margin:0">${ic("map-pin")} ${t("where.h")}</h2><div id="days">${dayBtn("trk", { sel: trkDay, ...(nw ? { min: oldest, max: today } : { days: keys }), labels: kmL, metrics: mets, onPick: k => { trkDay = k; mv = null; if (nw) delete T.bad[k]; whereTab(b); } })}</div></div>
-    ${pts.length ? `<div class="map" id="map"></div>${scrHtml(pts)}<div class="mute" id="mapInfo" style="margin:6px 0">${ic("pointer")} ${t("where.tap")} · ${dot("on")} ${t("where.start")} · ${dot("bad")} ${t("where.last")}</div>
+    ${pts.length ? `<div class="map" id="map"></div>${scrHtml(pts)}<div class="mute" id="mapInfo" style="margin:6px 0">${ic("pointer")} ${t("where.tap")} · ${dot("on")} ${t("where.start")} · ${dot("bad")} ${t("where.last")}${tl.odd && tl.odd.length ? ` · <span style="color:#d97706">◌ ${t("where.oddL")} (${tl.odd.length})</span>` : ""}</div>
       <div id="mvTot">${journey.mvHtml(pts, sp, isToday, tl.live ? null : tl.t)}</div>`
     : nw && T.busy === trkDay ? `<p class="mute">${ic("refresh-cw")} ${t("hd.loadDay")}</p>` : nw && T.bad[trkDay] ? alertBox("warn", "triangle-alert", esc(T.bad[trkDay])) : emptyBox("map", t("where.noPts", ic("map-pin")))}
     <div class="row" style="margin-top:12px;flex-wrap:nowrap"><div class="sp" style="min-width:0">${l ? `<b>${ic("pin")} ${t("where.lastH")}</b><div class="mute">${ic("clock")} ${ago(l.t)} · ${t("acc", "~" + Math.round(l.acc))}</div>` : `<span class="mute">${t("where.noLoc")}</span>`}</div>

@@ -280,7 +280,7 @@ const xfer = (() => {
   function card() {
     const n = relayKids().length;
     return `<div class="card"><h2>${ic("smartphone")} ${t("mv.h")}</h2><p class="mute">${t("mv.p")}</p>
-      ${n ? `<button id="mvQr">${ic("scan-line")} ${t("mv.qr")}</button>` : `<p class="mute">${t("mv.none")}</p>`}<div id="mvBox">${mvHtml()}</div>
+      ${n ? `${n > 1 ? `<p class="mute" style="margin:8px 0 4px">${t("mv.pick")}</p><div class="row" style="flex-wrap:wrap;gap:6px 14px;margin-bottom:8px">${relayKids().map((k, i) => `<label class="row" style="gap:6px"><input type="checkbox" class="mvK" data-i="${i}" checked> ${esc(k.name || t("kid"))}</label>`).join("")}</div>` : ""}<button id="mvQr">${ic("scan-line")} ${t("mv.qr")}</button>` : `<p class="mute">${t("mv.none")}</p>`}<div id="mvBox">${mvHtml()}</div>
       <h3 style="margin:16px 0 4px">${ic("lock")} ${t("bk.h")}</h3><p class="mute">${t("bk.p")}</p>
       <div class="row" style="flex-wrap:wrap;gap:8px"><button id="bkSave">${ic("download")} ${t("bk.save")}</button><button id="bkLoad">${ic("upload")} ${t("bk.load")}</button></div>
       <input type="file" id="bkFile" hidden></div>`;
@@ -289,27 +289,41 @@ const xfer = (() => {
     if (!mv || mv.exp <= Date.now()) return "";
     return `<div class="totpqr"><div class="qrw" role="img" aria-label="${esc(t("mv.h"))}">${qrSvg(mv.link)}</div></div>
       <p class="mute">${t("mv.in", mv.ins.map(esc).join(", "))} · <span id="mvLeft"></span></p>
-      ${mv.outs.length ? `<p class="mute">${ic("triangle-alert")} ${t("mv.out", mv.outs.map(esc).join(", "))}</p>` : ""}`;
+      ${mv.outs.length ? `<p class="mute">${ic("triangle-alert")} ${t("mv.out", mv.outs.map(esc).join(", "))}</p>` : ""}
+      <div class="row" style="flex-wrap:wrap;gap:8px"><button id="mvStop">${ic("x")} ${t("mv.stop")}</button><button id="mvCopy" class="ghost">${ic("clipboard-copy")} ${t("mv.copy")}</button></div>`;
+  }
+  // "Huỷ mã": every invite in the code stops working on the relay now (owner 2026-12-10), then the QR goes
+  async function stopQr(b, quiet) {
+    const m = mv; if (!m) return; b.disabled = true; let bad = 0;
+    for (const [k, inv] of m.drop) { try { await rcall(k, "/invite", "POST", { drop: inv }); } catch { bad++; } }
+    if (mv === m) mv = null; if ($("#mvBox")) $("#mvBox").innerHTML = "";
+    if (!quiet || bad) toast(bad ? "err|" + t("mv.stopBad") : t("mv.stopped"));
   }
   function tick() {
     const e = $("#mvLeft"); if (!e || !mv) return;
     const s = Math.max(0, Math.round((mv.exp - Date.now()) / 1000));
     if (!s) { mv = null; $("#mvBox").innerHTML = ""; return; }
+    const sb = $("#mvStop"); if (sb && !sb.onclick) sb.onclick = () => stopQr(sb);
+    const cb = $("#mvCopy"); if (cb && !cb.onclick) cb.onclick = () => navigator.clipboard?.writeText(mv.link).then(() => toast("ok|" + t("copied")), () => toast("warn|" + t("copyFail")));
     e.textContent = t("mv.left", Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0")); setTimeout(tick, 1000);
   }
   async function makeQr(b) {
     b.disabled = true;
-    const ins = [], names = [], outs = kids.filter(k => !relayKids().includes(k)).map(k => k.name || t("kid"));
-    for (const k of relayKids()) {
+    const rk = relayKids(), box = [...document.querySelectorAll(".mvK")], pick = box.length ? rk.filter((k, i) => box.some(c => c.checked && +c.dataset.i === i)) : rk;
+    if (!pick.length) { b.disabled = false; return toast("err|" + t("mv.pickNone")); }
+    if (mv) await stopQr($("#mvStop") || b, true).catch(() => {});   // a new code replaces the old one: its invites die too
+    b.disabled = true;
+    const ins = [], names = [], drop = [], outs = kids.filter(k => !rk.includes(k)).map(k => k.name || t("kid"));
+    for (const k of pick) {
       try {
         const j = await rcall(k, "/invite", "POST", {});
         if (!j || !/^[0-9a-f]{32}$/.test(j.inv || "")) throw new Error("x");
-        ins.push([rpOrigin(k), rpCred(k).id, j.inv, (k.name || "").slice(0, 40)]); names.push(k.name || t("kid"));
+        ins.push([rpOrigin(k), rpCred(k).id, j.inv, (k.name || "").slice(0, 40)]); names.push(k.name || t("kid")); drop.push([k, j.inv]);
       } catch { outs.push(k.name || t("kid")); }
     }
     b.disabled = false;
     if (!ins.length) return toast("err|" + t("mv.fail"));
-    mv = { link: `${SITE}/app/#mv=${encodeURIComponent(JSON.stringify(ins))}`, exp: Date.now() + 600000, ins: names, outs };
+    mv = { link: `${SITE}/app/#mv=${encodeURIComponent(JSON.stringify(ins))}`, exp: Date.now() + 600000, ins: names, outs, drop };
     if ($("#mvBox")) { $("#mvBox").innerHTML = mvHtml(); tick(); }
   }
   // the new phone: #mv=... (scanned in the parent app, or opened as a link)

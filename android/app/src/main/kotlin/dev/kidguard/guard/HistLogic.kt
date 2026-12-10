@@ -178,15 +178,16 @@ object HistLogic {
     /**
      * GPS spike (owner 2026-12-10: a fix 3 km off for a minute, then back on the road = +6 km): [run] (1..[SPIKE_RUN] points,
      * each {t, lat, lon}) between the kept point [a] and the next [c]: its first point >= [SPIKE_M] from a, its last >= SPIKE_M
-     * from c, a and c closer than half of both, within [SPIKE_MS], going out or back faster than [SPIKE_V] (90 km/h). A real out-and-back
+     * from c, the detour (out + back) >= 2.5 x a-c (the road may go on meanwhile: owner case out 3.7, back 2.3, a-c 1.5 km),
+     * within [SPIKE_MS], going out or back faster than [SPIKE_V] (90 km/h). A real out-and-back
      * (shop and home at 5-min steps) is slower and stays. Same rule as the page's `journey.clean` (tab-where.js).
      */
-    const val SPIKE_M = 800.0; const val SPIKE_V = 25.0; const val SPIKE_RUN = 3; const val SPIKE_MS = 20 * 60_000L
+    const val SPIKE_M = 800.0; const val SPIKE_V = 25.0; const val SPIKE_RUN = 3; const val SPIKE_MS = 60 * 60_000L   // a still phone stores one point per 10-60 min (Track.gapFor)
     fun spike(a: DoubleArray, run: List<DoubleArray>, c: DoubleArray): Boolean {
         if (run.isEmpty() || run.size > SPIKE_RUN || c[0] - a[0] > SPIKE_MS) return false
         val f = run.first(); val l = run.last()
         val out = Track.meters(a[1], a[2], f[1], f[2]); val back = Track.meters(l[1], l[2], c[1], c[2])
-        if (out < SPIKE_M || back < SPIKE_M || Track.meters(a[1], a[2], c[1], c[2]) > minOf(out, back) / 2) return false
+        if (out < SPIKE_M || back < SPIKE_M || out + back < 2.5 * Track.meters(a[1], a[2], c[1], c[2])) return false
         fun v(x: DoubleArray, y: DoubleArray) = Track.meters(x[1], x[2], y[1], y[2]) / maxOf(1.0, (y[0] - x[0]) / 1000.0)
         return v(a, f) > SPIKE_V || v(l, c) > SPIKE_V
     }

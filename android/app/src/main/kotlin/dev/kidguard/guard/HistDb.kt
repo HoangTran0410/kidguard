@@ -42,7 +42,7 @@ object HistDb {
     private const val CH = "histtrim"
     private const val NOTE = 0x4b480001
 
-    private class Helper(val ctx: Context) : SQLiteOpenHelper(ctx, "kghist.db", null, 4) {
+    private class Helper(val ctx: Context) : SQLiteOpenHelper(ctx, "kghist.db", null, 5) {
         init { setWriteAheadLoggingEnabled(true) }   // readers never wait for the writer; the log is checkpointed by SQLite
         override fun onCreate(d: SQLiteDatabase) {
             // s: 0 = log line (k kind, x message), 1 = event (k kind, x text, z zone id, e event id)
@@ -66,6 +66,9 @@ object HistDb {
             d.execSQL(HistRows.T_CHAT); d.execSQL(HistRows.T_FILE); HistRows.INDEXES.forEach { d.execSQL(it) }
             // v4 (2026-12-08, 0.9.85): one compact JSON row per finished local day of screen time, kept for good (UsageStats keeps ~7-10 days)
             d.execSQL("CREATE TABLE IF NOT EXISTS use (d TEXT PRIMARY KEY, j TEXT NOT NULL)")
+            // v5 (2026-12-10, 0.9.95): GPS speed of a track point, km/h, -1 = none (not GPS or no Doppler speed)
+            val hasS = d.rawQuery("PRAGMA table_info(trk)", null).use { c -> var f = false; while (c.moveToNext()) if (c.getString(1) == "s") f = true; f }
+            if (!hasS) d.execSQL("ALTER TABLE trk ADD COLUMN s INTEGER NOT NULL DEFAULT -1")
         }
     }
 
@@ -121,7 +124,7 @@ object HistDb {
             fp.edit().remove("idx").apply()
         }
     }
-    private fun trkRow(t: Long, la: Double, lo: Double, acc: Int) = ContentValues().apply { put("t", t); put("a", la); put("o", lo); put("c", acc) }
+    private fun trkRow(t: Long, la: Double, lo: Double, acc: Int, spd: Int = -1) = ContentValues().apply { put("t", t); put("a", la); put("o", lo); put("c", acc); put("s", spd) }
     private fun batRow(t: Long, p: Int, g: Int) = ContentValues().apply { put("t", t); put("p", p); put("g", g) }
 
     /** A log line ([Store.log]); queued, returns at once. */
@@ -129,7 +132,7 @@ object HistDb {
     /** An event ([Store.addEvent]); queued, returns at once. */
     fun addEvent(ctx: Context, t: Long, id: String, kind: String, text: String, zone: String?) = enqueue(ctx) { it.insertWithOnConflict("h", null, row(1, t, kind, text, zone ?: "", id), SQLiteDatabase.CONFLICT_IGNORE) }
     /** A location point that passed [Track.shouldStore]. */
-    fun addTrack(ctx: Context, t: Long, lat: Double, lon: Double, acc: Int) = enqueue(ctx) { kmCache = null; it.insertWithOnConflict("trk", null, trkRow(t, lat, lon, acc), SQLiteDatabase.CONFLICT_IGNORE) }
+    fun addTrack(ctx: Context, t: Long, lat: Double, lon: Double, acc: Int, spd: Int = -1) = enqueue(ctx) { kmCache = null; it.insertWithOnConflict("trk", null, trkRow(t, lat, lon, acc, spd), SQLiteDatabase.CONFLICT_IGNORE) }
     /** A battery point ([BatLog] decides when). */
     fun addBat(ctx: Context, t: Long, pct: Int, chg: Int) = enqueue(ctx) { it.insertWithOnConflict("bat", null, batRow(t, pct, chg), SQLiteDatabase.CONFLICT_IGNORE) }
 
@@ -159,10 +162,10 @@ object HistDb {
 
     /** Location points with [from] <= t < [to], oldest first, at most [limit] (the newest kept); second = true when older ones were left out. */
     fun track(ctx: Context, from: Long, to: Long, limit: Int): Pair<JSONArray, Boolean> = runCatching {
-        db(ctx).rawQuery("SELECT t, a, o, c FROM trk WHERE t >= ? AND t < ? ORDER BY t DESC LIMIT ?", arrayOf(from.toString(), to.toString(), (limit + 1).toString())).use { c ->
+        db(ctx).rawQuery("SELECT t, a, o, c, s FROM trk WHERE t >= ? AND t < ? ORDER BY t DESC LIMIT ?", arrayOf(from.toString(), to.toString(), (limit + 1).toString())).use { c ->
             val l = ArrayList<JSONArray>(minOf(c.count, limit))
             var cut = false
-            while (c.moveToNext()) { if (l.size >= limit) { cut = true; break }; l += JSONArray().put(c.getLong(0)).put(c.getDouble(1)).put(c.getDouble(2)).put(c.getInt(3)) }
+            while (c.moveToNext()) { if (l.size >= limit) { cut = true; break }; l += JSONArray().put(c.getLong(0)).put(c.getDouble(1)).put(c.getDouble(2)).put(c.getInt(3)).apply { if (c.getInt(4) >= 0) put(c.getInt(4)) } }
             l.reverse(); JSONArray(l) to cut
         }
     }.getOrElse { Log.w("KidGuard", "hist track", it); JSONArray() to false }

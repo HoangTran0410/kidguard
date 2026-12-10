@@ -621,7 +621,7 @@ class Store private constructor(private val app: Context) {
 
     @Volatile private var stillFix: JSONArray? = null   // newest same-spot fix not stored (memory only)
     /** Adds a point if [Track.shouldStore] (to [HistDb], no age or count cap). Returns true if stored. */
-    @Synchronized fun addTrack(t: Long, lat: Double, lon: Double, acc: Int, gapMs: Long = Track.MAX_GAP_MS): Boolean {
+    @Synchronized fun addTrack(t: Long, lat: Double, lon: Double, acc: Int, gapMs: Long = Track.MAX_GAP_MS, spd: Int = -1): Boolean {
         val last = trackLast()
         if (!Track.shouldStore(last?.optLong(0), last?.optDouble(1) ?: 0.0, last?.optDouble(2) ?: 0.0, t, lat, lon, gapMs, last?.optInt(3) ?: 0, acc)) {
             if (acc > Track.BAD_ACC_M) return false   // a vague fix is no "still here" either
@@ -632,7 +632,7 @@ class Store private constructor(private val app: Context) {
         stillFix = null
         if (still != null) HistDb.addTrack(app, still.optLong(0), still.optDouble(1), still.optDouble(2), still.optInt(3))
         val q = JSONArray().put(t).put(Math.round(lat * 1e5) / 1e5).put(Math.round(lon * 1e5) / 1e5).put(acc)
-        HistDb.addTrack(app, t, q.optDouble(1), q.optDouble(2), acc)
+        HistDb.addTrack(app, t, q.optDouble(1), q.optDouble(2), acc, spd)
         trackLastC = q; p.edit().putString("trackLast", q.toString()).apply()
         return true
     }

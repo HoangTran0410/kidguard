@@ -1027,6 +1027,11 @@ export class Kid {
     }
     if (action === "invite") {
       if (req.method !== "POST") return json({ error: "method" }, 405);
+      // {drop: inv} (2026-12-10, page "Huỷ mã"): that invite stops working now (an older relay would just mint a spare one, 10 min, unused)
+      if (b && /^[0-9a-f]{32}$/.test(String(b.drop || ""))) {
+        const dh = await sha256("inv:" + b.drop), all = (await this.s.get("invs")) || [], left = all.filter(x => x.exp > now && x.h !== dh);
+        await this.s.put("invs", left); return json({ dropped: all.filter(x => x.exp > now).length - left.length });
+      }
       const inv = hexRand(16), invs = ((await this.s.get("invs")) || []).filter(x => x.exp > now).slice(-(MAX_INVS - 1));
       invs.push({ h: await sha256("inv:" + inv), exp: now + INV_TTL, by: me ? me.n : "" });
       await this.s.put("invs", invs);

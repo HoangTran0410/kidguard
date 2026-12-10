@@ -1199,7 +1199,9 @@ class Guard : Service() {
         // a fix's own clock can lag (cached network fix); stamp it now when it is that recent, so same-spot points space out evenly
         val now = System.currentTimeMillis()
         val t = if (l.time <= 0 || now - l.time < 2 * 60_000) now else l.time
-        store.addTrack(t, l.latitude, l.longitude, l.accuracy.toInt(), Track.gapFor(everyMin))
+        // GPS speed (km/h) only from a GPS fix with a Doppler speed: the page shows it per point (else its own distance / time)
+        val spd = if (l.provider == LocationManager.GPS_PROVIDER && l.hasSpeed()) Math.round(l.speed * 3.6f).coerceIn(0, 400) else -1
+        store.addTrack(t, l.latitude, l.longitude, l.accuracy.toInt(), Track.gapFor(everyMin), spd)
     }
 
     /**

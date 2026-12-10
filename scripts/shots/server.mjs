@@ -87,7 +87,12 @@ function batLogOf(now, chg) {
 function trackOf() {
   const pts = readFix("track").points;
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
-  return pts.map(([min, lat, lng]) => [midnight.getTime() + min * U.m, +(lat + rnd() * 0.00006).toFixed(5), +(lng + rnd() * 0.00006).toFixed(5), 12 + Math.round(Math.abs(rnd()) * 20)]);
+  const out = pts.map(([min, lat, lng]) => [midnight.getTime() + min * U.m, +(lat + rnd() * 0.00006).toFixed(5), +(lng + rnd() * 0.00006).toFixed(5), 12 + Math.round(Math.abs(rnd()) * 20)]);
+  // one GPS spike (2 km off for 30 s, kid 0.9.95 page draws it as an odd point) and GPS speed on a few moving points
+  const i = Math.floor(out.length / 3), a = out[i];
+  if (a && out[i + 1]) out.splice(i + 1, 0, [a[0] + 30000, +(a[1] + 0.018).toFixed(5), a[2], 56]);
+  out.forEach((p, j) => { if (j % 4 === 1 && p[3] < 30) p.push(18 + j % 9); });
+  return out;
 }
 
 // ---- generated pictures --------------------------------------------------------------
