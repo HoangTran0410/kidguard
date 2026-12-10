@@ -190,10 +190,20 @@ object HistLogic {
         fun v(x: DoubleArray, y: DoubleArray) = Track.meters(x[1], x[2], y[1], y[2]) / maxOf(1.0, (y[0] - x[0]) / 1000.0)
         return v(a, f) > SPIKE_V || v(l, c) > SPIKE_V
     }
+    /**
+     * Spike check at record time (any step, 1..60 min: the read-time [spike] needs 1-2 min steps to see the speed). A history fix
+     * [SPIKE_M] or more from the last stored point, with no GPS motion behind it (not GPS, or GPS saying under 2 m/s), is asked
+     * again of GPS alone ([confirmUse]). Real trips at long steps pass: their GPS answer lands near the new fix.
+     */
+    fun confirmNeeded(lastLat: Double?, lastLon: Double?, lat: Double, lon: Double, gps: Boolean, speedMs: Float?): Boolean =
+        lastLat != null && lastLon != null && Track.meters(lastLat, lastLon, lat, lon) >= SPIKE_M && !(gps && speedMs != null && speedMs >= 2f)
+    /** The GPS answer [c] (lat, lon) is [SPIKE_M] or more from the fix [l]: the fix was off, store the GPS one instead. */
+    fun confirmUse(lLat: Double, lLon: Double, cLat: Double, cLon: Double): Boolean = Track.meters(lLat, lLon, cLat, cLon) >= SPIKE_M
+
     /** Streaming spike filter: [add] points in time order, [out] gets the kept ones (at most [SPIKE_RUN] held back); [flush] at the end. */
-    class Spikes(private val out: (Long, Double, Double) -> Unit) {
+    class Spikes(private val out: (Long, Double, Double, Int) -> Unit) {
         private var a: DoubleArray? = null; private val buf = ArrayList<DoubleArray>(SPIKE_RUN + 1)
-        fun add(t: Long, lat: Double, lon: Double) { buf += doubleArrayOf(t.toDouble(), lat, lon); step(false) }
+        fun add(t: Long, lat: Double, lon: Double, acc: Int = 0) { buf += doubleArrayOf(t.toDouble(), lat, lon, acc.toDouble()); step(false) }
         fun flush() = step(true)
         private fun step(end: Boolean) {
             while (buf.isNotEmpty()) {
@@ -205,19 +215,38 @@ object HistLogic {
                 // buf[0] can still turn out a spike only while it is far from a and fewer than SPIKE_RUN + 1 points are known
                 val wait = !end && a0 != null && buf.size <= SPIKE_RUN && Track.meters(a0[1], a0[2], buf[0][1], buf[0][2]) >= SPIKE_M
                 if (wait) return
-                val p = buf.removeAt(0); a = p; out(p[0].toLong(), p[1], p[2])
+                val p = buf.removeAt(0); a = p; out(p[0].toLong(), p[1], p[2], p[3].toInt())
             }
         }
     }
 
+    /**
+     * GPS jitter (owner 2026-12-10: a phone left at home at night wanders tens to hundreds of metres): a point within
+     * max(100 m = the stop radius, twice the worse accuracy of the two, at most 300 m) of the spot it stays at counts AT that spot (no km, the stop
+     * stays whole); a much sharper fix (accuracy under half) moves the spot to it. Same rule as the page's `journey.snap`.
+     */
+    class Snap {
+        private var has = false; private var la = 0.0; private var lo = 0.0; private var acc = 0
+        /** The point to count: the spot when [lat], [lon] is jitter around it, else the point itself (the new spot). */
+        fun at(lat: Double, lon: Double, a: Int): Pair<Double, Double> {
+            if (has) {
+                val j = maxOf(100.0, minOf(300.0, 2.0 * maxOf(acc, a)))
+                if (Track.meters(la, lo, lat, lon) <= j && !(a > 0 && a < acc / 2.0)) return la to lo
+            }
+            has = true; la = lat; lo = lon; acc = a
+            return lat to lon
+        }
+    }
+
     class DayKm(private val tz: TimeZone) {
-        private val f = Spikes(::feed)
+        private val sn = Snap()
+        private val f = Spikes { t, lat, lon, acc -> sn.at(lat, lon, acc).let { (a, o) -> feed(t, a, o) } }
         private val n0 = java.util.TreeMap<String, Int>(); private val km0 = java.util.TreeMap<String, Double>()
         val n: Map<String, Int> get() { f.flush(); return n0 }
         val km: Map<String, Double> get() { f.flush(); return km0 }
         private var s = 0L; private var e = -1L; private var key = ""
         private var lt = 0L; private var la = 0.0; private var lo = 0.0; private var lk = ""; private var has = false
-        fun add(t: Long, lat: Double, lon: Double) = f.add(t, lat, lon)
+        fun add(t: Long, lat: Double, lon: Double, acc: Int = 0) = f.add(t, lat, lon, acc)
         private fun feed(t: Long, lat: Double, lon: Double) {
             if (t < s || t >= e) { key = dayKey(t, tz); dayRange(key, tz)?.let { s = it.first; e = it.second } }
             n0[key] = (n0[key] ?: 0) + 1

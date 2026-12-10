@@ -77,7 +77,21 @@ journey.clean = pts => {
     if (k) { i += k; continue; }
     out.push(p); a = p; i++;
   }
-  return out;
+  return journey.snap(out);
+};
+// GPS jitter (owner 2026-12-10: a phone left at home at night wanders tens to hundreds of metres): a point within
+// max(100 m (the stop radius), twice the worse accuracy of the two (~95 %), at most 300 m) of the spot it stays at is drawn and counted AT that spot (time kept), so
+// it adds no km, keeps the stop whole and draws one dot. A much sharper fix (accuracy under half) moves the spot to it.
+// Same rule as HistLogic.Snap (phone day km / time).
+journey.snap = pts => {
+  let s = null;
+  return pts.map(p => {
+    if (!p || p.length < 3 || p[1] == null) return p;
+    const acc = +p[3] || 0;
+    if (s) { const j = Math.max(100, Math.min(300, 2 * Math.max(s.acc, acc))); if (hav(s.lat, s.lon, p[1], p[2]) <= j && !(acc > 0 && acc < s.acc / 2)) return [p[0], s.lat, s.lon, acc]; }
+    s = { lat: p[1], lon: p[2], acc };
+    return p;
+  });
 };
 function stopsOf(pts) {
   const out = []; let c = null;

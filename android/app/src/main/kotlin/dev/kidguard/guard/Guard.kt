@@ -1188,11 +1188,39 @@ class Guard : Service() {
             zoneFix(l.latitude, l.longitude, if (l.hasAccuracy()) l.accuracy else 0f)
             saveLoc(l, zones = false)   // also the "last location": the separate 15-min fix can then be skipped (LocPace.locateDue)
             if (got != null) { pace(l); speedCheck(l) }    // a cached fallback fix proves nothing about now
-            // a fix's own clock can lag (cached network fix); stamp it now when it is that recent, so same-spot points space out evenly
-            val now = System.currentTimeMillis()
-            val t = if (l.time <= 0 || now - l.time < 2 * 60_000) now else l.time
-            store.addTrack(t, l.latitude, l.longitude, l.accuracy.toInt(), Track.gapFor(everyMin))
+            val last = store.lastTrackPos
+            if (HistLogic.confirmNeeded(last?.first, last?.second, l.latitude, l.longitude, l.provider == LocationManager.GPS_PROVIDER, if (l.hasSpeed()) l.speed else null))
+                { trackBusy = true; gpsConfirm(lm) { c -> trackBusy = false; trackStore(if (c != null && HistLogic.confirmUse(l.latitude, l.longitude, c.latitude, c.longitude)) c.also { Log.i("KidGuard", "track: fix off by GPS, kept GPS") } else l, everyMin) } }
+            else trackStore(l, everyMin)
         }
+    }
+
+    private fun trackStore(l: Location, everyMin: Int) {
+        // a fix's own clock can lag (cached network fix); stamp it now when it is that recent, so same-spot points space out evenly
+        val now = System.currentTimeMillis()
+        val t = if (l.time <= 0 || now - l.time < 2 * 60_000) now else l.time
+        store.addTrack(t, l.latitude, l.longitude, l.accuracy.toInt(), Track.gapFor(everyMin))
+    }
+
+    /**
+     * One GPS-only fix for [HistLogic.confirmNeeded] (a history fix far from the last point with no GPS motion): first fix at
+     * <= 50 m within 30 s, null = none (indoors, GPS off: the first fix is kept). Listener removed at the end.
+     */
+    @SuppressLint("MissingPermission")
+    private fun gpsConfirm(lm: LocationManager, done: (Location?) -> Unit) {
+        if (!runCatching { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)) return done(null)
+        var over = false
+        lateinit var li: LocationListener; lateinit var stop: Runnable
+        fun end(l: Location?) { if (over) return; over = true; work.removeCallbacks(stop); runCatching { lm.removeUpdates(li) }; done(l) }
+        stop = Runnable { end(null) }
+        li = object : LocationListener {
+            override fun onLocationChanged(n: Location) { if (n.hasAccuracy() && n.accuracy <= 50f) end(n) }
+            @Deprecated("old API levels still call it") override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+            override fun onProviderEnabled(provider: String) {}
+            override fun onProviderDisabled(provider: String) { end(null) }
+        }
+        runCatching { lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000L, 0f, li, work.looper) }.onFailure { return done(null) }
+        work.postDelayed(stop, 30_000L)
     }
 
     private fun goHome() {

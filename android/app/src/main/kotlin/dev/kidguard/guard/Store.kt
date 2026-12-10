@@ -637,6 +637,8 @@ class Store private constructor(private val app: Context) {
         return true
     }
     @get:Synchronized val lastTrackAt: Long get() = trackLast()?.optLong(0) ?: 0
+    /** The newest stored point: lat, lon (null = none yet). */
+    val lastTrackPos: Pair<Double, Double>? get() = trackLast()?.let { it.optDouble(1) to it.optDouble(2) }
 
     /** Points since local midnight [days]-1 days ago: track(1) = today, track(2) = since yesterday's midnight (state tail), track(7) = a week. */
     fun track(days: Int): JSONArray = HistDb.track(app, Usage.midnightAgo((days.coerceIn(1, 7)) - 1), Long.MAX_VALUE, 5000).first

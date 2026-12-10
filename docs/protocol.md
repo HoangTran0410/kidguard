@@ -768,7 +768,7 @@ Steps 1-6 are identical on all four paths. `SelfSetup` omits steps 7-8 (`am star
 - LAN: `GET /api/track` -> `{"track": [[t, lat, lon, acc], ...]}`, oldest first. Range (2026-12-07, history is no longer capped, see "History storage"):
   `?from=<ms>&to=<ms>` (to exclusive) or `?day=yyyy-MM-dd` (phone time zone) or the old `?days=1..7` (since local midnight N-1 days ago; still
   works for old pages). At most 20,000 points per answer (the newest kept; `"cut": true` when older ones were left out). `?summary=1` ->
-  `{"days": {"yyyy-MM-dd": {"n": points, "km": 12.3}}}` for every day with points (km = sum of the hops, hops over 5 km/min ignored = GPS jumps; kid 0.9.93: GPS spikes left out first, `HistLogic.spike` = page `journey.clean`: 1-3 points >= 800 m from the points before and after, which are closer than half that, within 20 min, out or back > 90 km/h; `n` counts the kept points).
+  `{"days": {"yyyy-MM-dd": {"n": points, "km": 12.3}}}` for every day with points (km = sum of the hops, hops over 5 km/min ignored = GPS jumps; kid 0.9.93: GPS spikes left out first, `HistLogic.spike` = page `journey.clean`: 1-3 points >= 800 m from the points before and after, which are closer than half that, within 20 min, out or back > 90 km/h; `n` counts the kept points; kid 0.9.94 also asks GPS once at record time when a fix lands >= 800 m away with no GPS motion, see docs/decisions/enforcement.md).
   Relay: no `/track` route; one day rides in the `logday` answer (`"trk"`, `"tdays"`, below), the last 2 days in state `track`.
 - Page "Vị trí" tab: map of the chosen day (Hôm nay / Hôm qua; via LAN also older days) drawn WITHOUT external
   scripts: OSM tiles as <img> (`https://tile.openstreetmap.de/{z}/{x}/{y}.png` first, `https://tile.openstreetmap.org/...`

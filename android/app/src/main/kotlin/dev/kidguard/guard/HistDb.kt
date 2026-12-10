@@ -186,7 +186,7 @@ object HistDb {
         val key = d.rawQuery("SELECT COUNT(*), IFNULL(MAX(t), 0) FROM trk", null).use { c -> c.moveToFirst(); c.getLong(0) * 31 + c.getLong(1) }
         kmCache?.takeIf { it.first == key }?.let { return it.second }
         val k = HistLogic.DayKm(tz)
-        d.rawQuery("SELECT t, a, o FROM trk ORDER BY t", null).use { c -> while (c.moveToNext()) k.add(c.getLong(0), c.getDouble(1), c.getDouble(2)) }
+        d.rawQuery("SELECT t, a, o, c FROM trk ORDER BY t", null).use { c -> while (c.moveToNext()) k.add(c.getLong(0), c.getDouble(1), c.getDouble(2), c.getInt(3)) }
         val o = JSONObject()
         val mv = k.moving()
         k.n.forEach { (day, n) -> o.put(day, JSONObject().put("n", n).put("km", Math.round((k.km[day] ?: 0.0) * 10) / 10.0).put("mv", mv[day] ?: 0L)) }

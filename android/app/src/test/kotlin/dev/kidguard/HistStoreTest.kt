@@ -86,6 +86,33 @@ class HistStoreTest {
         assertEquals(3, end.n["1970-02-20"])
     }
 
+    @Test fun dayKmIgnoresJitterAtHome() {
+        // owner 2026-12-10: phone left at home all evening, a fix every 10 min wandering 40-120 m (accuracy 30-80 m)
+        val utc = TimeZone.getTimeZone("UTC"); val m = 60_000L; val t0 = 50 * d + 3_600_000L
+        val k = HistLogic.DayKm(utc)
+        val off = listOf(0.0 to 0, 0.0005 to 40, -0.0008 to 60, 0.0011 to 80, -0.0004 to 30, 0.0009 to 70, -0.001 to 50)   // up to ~120 m
+        off.forEachIndexed { i, (dl, acc) -> k.add(t0 + i * 10 * m, 10.8 + dl, 106.63, if (i == 0) 30 else acc) }
+        // raw 0.93 km; only the last fix (111 m off at accuracy 50 m: past twice its accuracy) still moves the spot once
+        assertEquals(0.11, k.km["1970-02-20"] ?: 0.0, 0.01)
+        assertTrue(k.moving().getValue("1970-02-20") <= 10 * m)
+        // then a real walk: 300 m away with a sharp fix counts
+        val w = HistLogic.DayKm(utc)
+        w.add(t0, 10.8, 106.63, 20); w.add(t0 + 5 * m, 10.8027, 106.63, 15)
+        assertEquals(0.3, w.km["1970-02-20"]!!, 0.02)
+    }
+
+    @Test fun recordTimeSpikeAsksGps() {
+        // 3 km from the last point, network fix: ask GPS; GPS fix moving at 10 m/s: a real trip, no ask
+        assertEquals(true, HistLogic.confirmNeeded(10.8, 106.63, 10.827, 106.63, gps = false, speedMs = null))
+        assertEquals(true, HistLogic.confirmNeeded(10.8, 106.63, 10.827, 106.63, gps = true, speedMs = 0f))
+        assertEquals(false, HistLogic.confirmNeeded(10.8, 106.63, 10.827, 106.63, gps = true, speedMs = 10f))
+        assertEquals(false, HistLogic.confirmNeeded(10.8, 106.63, 10.803, 106.63, gps = false, speedMs = null))   // 330 m: no ask
+        assertEquals(false, HistLogic.confirmNeeded(null, null, 10.827, 106.63, gps = false, speedMs = null))      // first point ever
+        // GPS lands 3 km from the fix (back near the road): use GPS; GPS lands 200 m from it (a real trip at a 20-min step): keep the fix
+        assertEquals(true, HistLogic.confirmUse(10.827, 106.63, 10.8, 106.63))
+        assertEquals(false, HistLogic.confirmUse(10.827, 106.63, 10.8288, 106.63))
+    }
+
     @Test fun relayNameCarriesTheKinds() {
         assertEquals("", HistImport.relayName("kidguard-history.json"))
         assertEquals("trk+ev", HistImport.relayName("kidguard-history.trk+ev.json"))
