@@ -951,5 +951,13 @@ L.en = {
   "hd.all": "All days",
   "qc.tag": "Quick command", "qc.lock": "Lock screen · {0}", "qc.lockN": "Lock for {1} · {0}", "qc.lockNAsk": "Lock {0}'s phone for {1}? It opens again when time is up.",
   "qc.bonus": "Give {1} extra · {0}", "qc.bonusAsk": "Give {0} {1} more?", "qc.give": "Give time", "qc.unlock": "Unlock · {0}", "qc.unlockAsk": "Unlock {0}'s phone? Your kid can use it again right away.", "qc.unlockOk": "Unlock",
-  "qc.noLock": "{0}'s phone isn't locked by hand", "qc.loc": "Get fresh location · {0}", "qc.ring": "Ring phone · {0}", "qc.msg": "Message {0}: {1}"
+  "qc.noLock": "{0}'s phone isn't locked by hand", "qc.loc": "Get fresh location · {0}", "qc.ring": "Ring phone · {0}", "qc.msg": "Message {0}: {1}",
+  "nt.h": "Sticky notes", "nt.d": "Small notes floating over every app on the phone", "nt.chip": "{0} notes", "nt.add": "Add note", "nt.empty": "No notes yet.",
+  "nt.byP": "Parent", "nt.byK": "Kid", "nt.hidden": "hidden", "nt.edit": "Edit", "nt.del": "Delete", "nt.hide": "Hide", "nt.show": "Show",
+  "nt.clr": "Delete parent notes", "nt.askDel": "Delete this note from the phone?", "nt.askClr": "Delete all parent notes from the phone? The kid's own notes stay.",
+  "nt.sheetNew": "New note", "nt.sheetEdit": "Edit note", "nt.ph": "Write a note…", "nt.hint": "A line starting with \"- [ ] \" becomes a to-do your kid can tick.",
+  "nt.color": "Colour", "nt.media": "Attach", "nt.none": "None", "nt.img": "Photo", "nt.vid": "Video", "nt.web": "Link", "nt.pick": "Pick file", "nt.urlPh": "https://…",
+  "nt.badUrl": "The link must start with https://", "nt.empty2": "Write something or attach a file first.", "nt.upl": "Sending the file…", "nt.upErr": "Could not send the file.",
+  "nt.save": "Save", "nt.sent": "Note sent", "nt.gone": "Note deleted", "nt.asNote": "Send as a sticky note", "nt.asNoteHint": "Shows small over the app they use, not full screen.",
+  "nt.c.yellow": "Yellow", "nt.c.pink": "Pink", "nt.c.blue": "Blue", "nt.c.green": "Green", "nt.c.purple": "Purple"
 };

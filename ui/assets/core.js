@@ -232,7 +232,7 @@ const LAN_PORT = 8770;
 // Relay command codes (docs/protocol.md "Command codes"): the relay only sees these, never the names. Same table as K/remote/Wire.kt
 // (relay/test/contract.test.mjs checks both + the worker CMDS). Encoded on the way to a relay, decoded in its replies; LAN keeps the names.
 const WIRE = {
-  aiToken: "ai", refusedDrop: "rd", uiUpdate: "uu", smsPull: "sp", chatPull: "cp", chatClear: "cc", chatFileDel: "cf", chatDel: "cd",
+  aiToken: "ai", note: "nt", refusedDrop: "rd", uiUpdate: "uu", smsPull: "sp", chatPull: "cp", chatClear: "cc", chatFileDel: "cf", chatDel: "cd",
   snapList: "sl", snapUp: "su", snapDel: "sd", snap: "sn", lock: "lk", locate: "lc", message: "ms", ring: "rg",
   openPairing: "op", unpairAll: "ua", unpair: "up", release: "rl", answer: "an", reboot: "rb", tailscaleOff: "to", sosAck: "sa",
   clearData: "cl", update: "ud", totpSet: "ts", wake: "wk", ringStop: "rs", listenStop: "ls", devOff: "d0", devOn: "d1",

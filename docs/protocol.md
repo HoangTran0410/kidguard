@@ -138,6 +138,7 @@ leftMs apps rules location lan relay log`), plus:
 ## Commands (`POST /api/cmd` on LAN, queued via `POST /c/<id>/cmd` on the relay)
 
 v0.1: `lock locate message{text} ring relay{url} openPairing unpairAll release`. NEW:
+- `note {op: set|del|clear, note|id}` (0.9.96, 2026-12-10): sticky notes floating on the kid's phone; format, limits and media in "Sticky notes" at the end. Not ONCE (`set` is idempotent by id). Page: Rules tab, row "Màn hình chính của bé", part "Ghi chú nổi" + the "Gửi dạng ghi chú nổi" tick in the message sheet.
 - `refusedDrop {pkg}` (2026-11-17): the parent says a `state.refused` entry is a false alarm ("Bỏ qua, báo nhầm"). Phone drops it and never warns for that package again (prefs `refusedIgnore`). Result `ok` | `bad pkg`. Not destructive, not ONCE.
 - `unpair {id}`: revoke ONE paired parent device (`id` from `state.devices[].id`). Result `ok` or `no such device`.
   Destructive: the worker whitelists it and keeps it until acked (see v0.2.1 "Commands are idempotent"; in the `ONCE` list like `unpairAll`).
@@ -357,6 +358,7 @@ relay (`relay`, `tailscale`) have no code. A new relay command = a new row here,
 | name | code |
 |---|---|
 | `aiToken` | `ai` |
+| `note` | `nt` |
 | `refusedDrop` | `rd` |
 | `uiUpdate` | `uu` |
 | `smsPull` | `sp` |
@@ -1953,3 +1955,29 @@ Owner decision: reading the child's content is allowed ONLY with clear disclosur
 - On demand, newest first, inbox + sent, 30 a page (max 50): LAN `GET /sms?before=<ms>&n=` = `{on, access, sms:[{id,t,from,text,out}], more}`; relay command `{type:"smsPull", fid:<16 hex>, before, n}` -> answer `ok` | `off` | `bad fid`, then the same JSON on the file channel (`kidguard-sms.json`) under `fid`. Text cut at 600 chars. The child's log gets one line per first page.
 - Word alerts: `Sms.tick` (Guard tick) checks new incoming SMS (after the moment the rule was seen on) against `watch.words` and raises the same `word` event as notifications (app "SMS"); throttled the same way.
 
+
+## Sticky notes (ghi chú nổi, kid 0.9.96, owner 2026-12-10)
+Small notes floating over every app on the kid's phone (accessibility overlay windows, `K/remote/Sticky.kt`; no new permission). One
+mechanism for: a parent message that should not take the whole screen, a note the parent pins for the kid, the kid's own todo/study note.
+- Note object (phone `Notes` store, prefs key `sticky`, max 6; NOT the launcher kid notes, which already use state `notes`; oldest kid note dropped first, then refuse):
+  `{"id": "8 hex", "by": "p"|"k", "who": "Mẹ" (parent name, by p), "text": "<= 500 chars, lines; a line '- [ ] x' / '- [x] x' is a todo the kid can tick",
+    "color": "yellow"|"pink"|"blue"|"green"|"purple", "x": 0..1, "y": 0..1, "w": 0..1, "h": 0..1 (fractions of the screen; w 0.3-0.9, h 0.1-0.45; clamped),
+    "min": false (collapsed to a 48 dp chip), "on": true (shown; false = kept in the list, not floating), "at": ms, "upd": ms}`
+- Command `note` (relay + LAN, not deliver-once: `set` is idempotent by id):
+  `{"type": "note", "op": "set", "note": {id?, text, color?, x?, y?, w?, h?, on?}}` (no id = new, phone picks id; position fields kept from the
+  phone's copy when left out: the kid moved it; `"media": null` = remove the media) | `{"type": "note", "op": "del", "nid"}` (`nid`, not `id`: `id` is the relay command id) | `{"type": "note", "op": "clear"}` (parent notes only).
+  Parent can edit/delete any note (kid notes too); log line `log_note` on set/del by a parent.
+- `min` = docked: no window of its own; all docked notes sit behind ONE shared round button (count badge, over every app, drag, snaps to the left/right edge, tap = list of docked notes + "Hiện tất cả" / "Ẩn tất cả", drop on the bottom trash = hide all = `on:false`). Each note's top bar has one "⋯" menu (dock, hide, edit + delete for own notes). No note on = no button.
+- Phone prefs `stickyBtn` = `{"side":"l"|"r","y":0..1}` (where the shared button sits; phone-only, not in the state).
+- State: `"sticky": [note, ...]` (whole list, every state build). Ticking a todo / moving / resizing on the phone updates `upd`.
+- Overlay rules (Poco incident 2026-11-15): width/height set as fields, FLAG_NOT_FOCUSABLE | FLAG_NOT_TOUCH_MODAL, size checked after layout
+  (bigger than 45% of the screen area or 0 -> that window is removed, log line), hidden while the keyguard is locked and while KidGuard's own
+  block screen / lock is up, no window when accessibility is off (notes just wait). Tap = expand/collapse, drag the top bar = move,
+  drag the corner = resize, tap a todo = tick, "✎" opens `NoteActivity` (kid edits text; parent notes: kid can only tick/move/collapse/hide).
+- Media (owner: "ko chỉ text mà support cả ảnh, video, web"): optional `"media": {"kind": "img"|"video"|"web", "fid": "<file id>" (img/video:
+  a parent -> kid file sent through "Shared files" first, the note waits for it to be delivered, then shows it from the saved file) | "url": "https://..." (web)}`.
+  Kid notes: `img` / `video` from the kid's own picker only. `web`: parent notes only, and the URL still goes through the web rules
+  (blocked site -> the note shows "Trang này đang bị chặn"); the overlay WebView never navigates off that site's host (links open nothing).
+  Video: muted, tap to play/pause, no autoplay sound. Media box keeps the note's size limits.
+- Kid home (owner): quick create/manage from the launcher (menu / control center -> `NoteActivity` list; Today notes card "Ghim lên màn hình").
+- Home flavor: kid's own notes work if the accessibility service exists there; else the list lives in the launcher only.

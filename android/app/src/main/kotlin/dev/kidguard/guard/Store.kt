@@ -20,6 +20,12 @@ class Store private constructor(private val app: Context) {
     private var rulesRaw: String? = null; private var rulesObj: Rules? = null
     /** A stored JSON string as is: a cheap "did it change" key (no parse). */
     @Synchronized fun raw(k: String): String = p.getString(k, "") ?: ""
+    /** Sticky notes (StickyNotes.kt): the JSON array as stored. */
+    @Synchronized fun stickyRaw(): String = p.getString("sticky", "[]") ?: "[]"
+    /** The shared sticky-notes button: {"side":"l"|"r","y":0..1}. */
+    @Synchronized fun stickyBtnRaw(): String = p.getString("stickyBtn", "{}") ?: "{}"
+    @Synchronized fun setStickyBtnRaw(v: String) { if (v.isEmpty()) p.edit().remove("stickyBtn").apply() else p.edit().putString("stickyBtn", v).apply() }
+    @Synchronized fun setStickyRaw(v: String) { if (v == "[]") p.edit().remove("sticky").apply() else p.edit().putString("sticky", v).apply() }
 
     /**
      * What is ENFORCED now: the stored rules with an active timed mode laid over them (Rules.effective). Read-only on purpose:

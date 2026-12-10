@@ -256,6 +256,7 @@ document.addEventListener("change", confirmGate, true);
 // ui = element ids (a card id disables the whole card) shown disabled with the note + "Update the kid's phone".
 // New relay command or rule key ⇒ add it here: scripts/check-need.mjs fails otherwise (CI + build.sh).
 const NEED = [
+  { v: "0.9.96", cmd: ["note"], ui: ["nt-add", "nt-clr", "msgNote"] },   // sticky notes (Rules > kid home > Ghi chú nổi; message sheet tick)
   { v: "0.9.90", rule: ["watchApps", "unusualAlert", "from", "speedAlert", "wifi"], ui: ["f-unu", "mdSt", "f-spd", "zpWb"] },   // unusual-use alert + watched apps (events `unusual`, `watchOpen`); stats `unl` (unlocks)
   { v: "0.9.87", cmd: ["appRemove", "appGet", "apkInstall"], ui: ["apInst"] },   // remote install / uninstall (Apps tab)
   { v: "0.9.85" },   // GET /api/stats + relay logday "stats:<from>:<to>" (screen-time days, kind `use`): kidOld("0.9.85") = no multi-day stats

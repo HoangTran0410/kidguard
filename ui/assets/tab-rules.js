@@ -101,7 +101,7 @@ const ruleRows = S => ({
   night: secMix("r-night", "moon", t("bed.h"), t("mx.nightD"), [S.bed, S.wind]),
   net: secMix("r-net", "shield", t("mx.net"), t("mx.netD"), [S.dns, S.web]),
   block: secMix("r-block", "construction", t("mx.block"), t("mx.blockD"), [S.more, S.anti]), bank: S.bank, calls: S.calls,
-  kid: secMix("r-kid", "house", t("hm.h"), t("mx.homeD"), [S.home, S.kind]),
+  kid: secMix("r-kid", "house", t("hm.h"), t("mx.homeD"), [S.home, S.kind, S.notes]),
 });
 // v0.9.9 kid launcher: the phone answers with state.launcher {on, home, err, style, locked, pages}
 function homeStatus(r) {
@@ -114,7 +114,7 @@ function homeStatus(r) {
 }
 // the kid's own notes marked "Bố mẹ xem được" on their phone (state.notes, newest first); read-only here
 function kidNotes() {
-  const n = Array.isArray(st.notes) ? st.notes.filter(x => x && typeof x.text === "string") : [];
+  const n = Array.isArray(st.notes) ? st.notes.filter(x => x && typeof x.text === "string" && !x.by) : [];
   if (!n.length) return "";
   return `<div style="margin-top:10px"><b>${ic("notebook-pen")} ${t("hm.kidNotes")}</b>${n.slice(0, 20).map(x =>
     `<p style="margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere">${esc(x.text)}<br><span class="mute">${esc(dtFull(+x.t || 0))}</span></p>`).join("")}</div>`;
@@ -193,6 +193,7 @@ function ruleSecs(r) {
     bed: secP("r-bed", "moon", t("bed.h"), t("sd.bed"), C.bed, bedBody(r)),
     lost: secP("r-lost", "siren", t("lost.h"), t("sd.lost"), C.lost, lostBody(r)),
     wind: secP("r-wind", "moon", t("wd.h"), t("sd.wind"), C.wind, windBody(r)),
+    notes: secP("r-notes", "sticky-note", t("nt.h"), t("nt.d"), ruleSecs.nt.chip(), ruleSecs.nt.body()),
     kind: secP("r-kind", "notebook-pen", t("kn.h"), t("sd.kind"), C.kind, kindBody(r)),
     home: secP("r-home", "house", t("hm.h"), t("sd.home"), C.home, homeBody(r)),
     sch: secP("r-sch", "book-open", t("sch.h"), t("sd.sch"), C.sch, `    ${tt.html(r)}${r.schedules.map((x, i) => x.tt ? "" : `<div class="sch" data-s="${i}">
@@ -293,10 +294,86 @@ function tplSheet() {
   };
   sheet(body().html, wire);
 }
+// Sticky notes (docs/protocol.md "Sticky notes", kid 0.9.96): state.sticky = the phone's whole list; the `note` command = set / del / clear.
+// Not part of the rules JSON. Kept on ruleSecs (no new page global): body/chip = the "Ghi chú nổi" part of the kid-home row, wire = its buttons,
+// sheet = the editor (text, colour, photo / video through the Files upload, https link), send = one `note set`.
+ruleSecs.nt = {
+  col: { yellow: "#fff3a3", pink: "#ffd0e0", blue: "#cfe6ff", green: "#d3f2c9", purple: "#e3d4ff" },
+  list() { return (Array.isArray(st && st.sticky) ? st.sticky : []).filter(x => x && x.id && (x.by === "p" || x.by === "k")); },
+  chip() { const n = this.list().length; return n ? [t("nt.chip", n), "ok"] : [t("off")]; },
+  body() {
+    const L = this.list(), mi = { img: "image", video: "video", web: "globe" }, ib = (a, id, icn, k) => `<button type="button" class="ib2" data-nt="${a}" data-id="${id}" aria-label="${esc(t(k))}" title="${esc(t(k))}">${ic(icn)}</button>`;
+    const rows = L.map(n => {
+      const who = n.by === "p" ? n.who || t("nt.byP") : t("nt.byK"), pv = String(n.text || "").replace(/\s+/g, " ").slice(0, 90), on = n.on !== false;
+      return `<div class="row" style="align-items:flex-start;flex-wrap:nowrap;margin-top:10px"><span aria-hidden="true" style="flex:none;width:16px;height:16px;margin-top:3px;border-radius:5px;border:1px solid rgba(0,0,0,.25);background:${this.col[n.color] || this.col.yellow}"></span>
+        <span class="sp" style="min-width:0"><b>${esc(who)}</b>${on ? "" : ` <span class="mute">· ${t("nt.hidden")}</span>`}<br><span class="mute" style="overflow-wrap:anywhere">${n.media && mi[n.media.kind] ? ic(mi[n.media.kind]) + " " : ""}${esc(pv)}</span></span>
+        ${ib("edit", n.id, "pencil", "nt.edit")}${ib("tog", n.id, on ? "eye-off" : "eye", on ? "nt.hide" : "nt.show")}${ib("del", n.id, "trash-2", "nt.del")}</div>`;
+    }).join("");
+    return `    ${rows || `<p class="mute">${t("nt.empty")}</p>`}
+    <div class="row" style="margin-top:12px"><button type="button" class="pri" id="nt-add" data-nt="add">${ic("plus")} ${t("nt.add")}</button>${L.some(n => n.by === "p") ? `<button type="button" id="nt-clr" class="bad" data-nt="clr">${ic("trash-2")} ${t("nt.clr")}</button>` : ""}</div>`;
+  },
+  wire(b) {
+    if (b._kgNt) return; b._kgNt = 1;   // b outlives renders: one delegated listener
+    b.addEventListener("click", async e => {
+      const x = e.target.closest("[data-nt]"); if (!x || !b.contains(x)) return;
+      const a = x.dataset.nt, n = this.list().find(q => q.id === x.dataset.id);
+      if (a === "add") this.sheet();
+      else if (a === "edit" && n) this.sheet(n);
+      else if (a === "tog" && n) this.send({ id: n.id, text: n.text, color: n.color, on: n.on === false, ...(n.media ? { media: n.media } : {}) });
+      else if (a === "del" && n) { if (await ask(t("nt.askDel"), t("nt.del"), true)) this.run({ op: "del", nid: n.id }, "nt.gone"); }
+      else if (a === "clr") { if (await ask(t("nt.askClr"), t("nt.clr"), true)) this.run({ op: "clear" }, "nt.gone"); }
+    });
+  },
+  run(c, msg) { return cmd({ type: "note", ...c }, t(msg), false).then(r => { if (r) [800, 4000].forEach(ms => setTimeout(refresh, ms)); return r; }); },
+  send(note, msg) { return this.run({ op: "set", note }, msg || "nt.sent"); },
+  sheet(n) {
+    const me = this, keep = n && n.media || null;
+    let color = n && this.col[n.color] ? n.color : "yellow", kind = keep ? keep.kind : "", file = null;
+    const hi = "border:3px solid currentColor", lo = "border:2px solid rgba(0,0,0,.25)";
+    return sheet(`<div class="dp" role="dialog" aria-modal="true" aria-labelledby="askT">${sheetHead("sticky-note", t(n ? "nt.sheetEdit" : "nt.sheetNew"))}
+      <textarea id="ntTx" rows="5" maxlength="500" placeholder="${esc(t("nt.ph"))}" aria-label="${esc(t("nt.h"))}" style="width:100%"></textarea>
+      <p class="mute">${ic("lightbulb")} ${t("nt.hint")}</p>
+      <div class="mute" style="margin-top:10px">${t("nt.color")}</div><div class="row" id="ntCol" role="radiogroup" aria-label="${esc(t("nt.color"))}"></div>
+      <div class="mute" style="margin-top:10px">${t("nt.media")}</div><div class="row" id="ntMk"></div><div id="ntMb" style="margin-top:8px"></div>
+      <div class="row" style="margin-top:14px"><button type="button" class="sp pri" id="ntOk">${ic("check")} ${t("nt.save")}</button></div></div>`, (pop, done) => {
+      const $$ = s => pop.querySelector(s), ta = $$("#ntTx"); ta.value = n ? n.text || "" : "";
+      const draw = () => {
+        $$("#ntCol").innerHTML = Object.keys(me.col).map(c => `<button type="button" role="radio" aria-checked="${c === color}" data-c="${c}" aria-label="${esc(t("nt.c." + c))}" style="flex:none;width:36px;height:36px;padding:0;border-radius:50%;background:${me.col[c]};${c === color ? hi : lo}"></button>`).join("");
+        $$("#ntMk").innerHTML = [["", "nt.none", "x"], ["img", "nt.img", "image"], ["video", "nt.vid", "video"], ["web", "nt.web", "globe"]]
+          .filter(m => !(FXNO && (m[0] === "img" || m[0] === "video"))).map(m => `<button type="button" data-k="${m[0]}" class="${m[0] === kind ? "pri" : ""}" aria-pressed="${m[0] === kind}">${ic(m[2])} ${t(m[1])}</button>`).join("");
+        $$("#ntMb").innerHTML = kind === "web" ? `<input id="ntUrl" type="url" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="${esc(t("nt.urlPh"))}" aria-label="${esc(t("nt.web"))}" value="${esc(keep && keep.kind === "web" ? keep.url || "" : "")}" style="width:100%">`
+          : kind ? `<input type="file" id="ntF" accept="${kind === "img" ? "image/*" : "video/*"}" hidden><button type="button" id="ntPick">${ic("upload")} ${t("nt.pick")}</button> <span class="mute">${file ? esc(file.name) : keep && keep.kind === kind ? ic("check") : ""}</span>` : "";
+        const f = $$("#ntF"); if (f) { $$("#ntPick").onclick = () => f.click(); f.onchange = () => { file = f.files[0] || null; draw(); }; }
+      };
+      pop.addEventListener("click", e => {
+        const c = e.target.closest("[data-c]"), k = e.target.closest("[data-k]");
+        if (c) { color = c.dataset.c; draw(); } else if (k && k.dataset.k !== kind) { kind = k.dataset.k; file = null; draw(); }
+      });
+      $$("#ntOk").onclick = async () => {
+        const tx = ta.value.trim().slice(0, 500), ok = $$("#ntOk"); let media;   // undefined = no media key, null = remove it
+        if (kind === "web") { const u = ($$("#ntUrl").value || "").trim(); if (!/^https:\/\/[^\s/]+\S*$/i.test(u)) return toast("warn|" + t("nt.badUrl")); media = { kind, url: u }; }
+        else if (kind && file) {
+          ok.disabled = true; ok.textContent = t("nt.upl");
+          fxSend([file]); const job = fx.jobs[0];
+          while (/^(queue|run)$/.test(job.state)) await new Promise(r => setTimeout(r, 300));
+          if (job.state === "err" || job.state === "stop" || !job.fid) { ok.disabled = false; ok.innerHTML = `${ic("check")} ${t("nt.save")}`; return toast("err|" + (job.err || t("nt.upErr"))); }
+          media = { kind, fid: job.fid };
+        } else if (kind && keep && keep.kind === kind) media = keep;
+        else if (kind) return toast("warn|" + t("nt.empty2"));
+        else if (keep) media = null;
+        if (!tx && !media) return toast("warn|" + t("nt.empty2"));
+        done(true);
+        me.send({ ...(n ? { id: n.id } : {}), text: tx, color, on: n ? n.on !== false : true, ...(media !== undefined ? { media } : {}) });
+      };
+      draw(); ta.focus();
+    });
+  },
+};
 function rulesWire(b, r) {
   // only some sections are on screen: a missing control gets a throwaway element instead of a null
   const $ = s => b.querySelector(s) || document.createElement("i");
   // chips follow edits that don't redraw the tab (selects, checkboxes, typing)
+  ruleSecs.nt.wire(b);
   const chips = () => setTimeout(() => { if (!b.isConnected || !edit) return; const c = ruleChips(edit); Object.keys(c).forEach(k => setChip(b, "r-" + k, c[k])); });
   if (!b._kgChips) { b._kgChips = 1; b.addEventListener("change", chips); b.addEventListener("input", chips); }   // b outlives renders: once only
   b.querySelectorAll("[data-g]").forEach(box => {

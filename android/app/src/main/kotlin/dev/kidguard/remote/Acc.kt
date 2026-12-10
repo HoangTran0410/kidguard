@@ -37,6 +37,7 @@ class Acc : AccessibilityService() {
         override fun onReceive(c: android.content.Context, i: android.content.Intent) {
             if (i.action != android.content.Intent.ACTION_SCREEN_OFF && Guard.running == null) Guard.start(c)
             runCatching { NavGest.sync(c, null) }   // strips off on the lock screen, back after unlock
+            stickySync()   // sticky notes: hidden on the lock screen, back after unlock
         }
     }
 
@@ -46,6 +47,7 @@ class Acc : AccessibilityService() {
         running = this; lastError = ""
         runCatching { Guard.start(this); Watchdog.schedule(this) }
         NavGest.stripsFailed = false
+        sticky = Sticky(this); stickySync()
         runCatching { NavGest.sync(this, null) }   // own gestures + hidden 3-button bar (Xiaomi, switch on): only from here on
         runCatching { registerReceiver(wakeUp, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_ON).apply { addAction(android.content.Intent.ACTION_USER_PRESENT); addAction(android.content.Intent.ACTION_SCREEN_OFF) }) }
         // back on (after a bank pause, a restart): no window event comes for the app already in front, so check it now
@@ -265,6 +267,11 @@ class Acc : AccessibilityService() {
     override fun onInterrupt() {}   // only "stop speaking feedback": the service keeps running (drop() handles a real stop)
 
     private var strips: NavGest.Strips? = null
+    private var sticky: Sticky? = null
+    /** Sticky notes: make the windows match the list (any thread). */
+    fun stickySync() { main.post { runCatching { sticky?.sync() } } }
+    /** Sticky notes: every window off now (release). */
+    fun stickyOff() { main.post { runCatching { sticky?.hideAll() } } }
     /** Own gestures, full-screen mode: is the status bar window still on screen? (second signal next to the strip's insets) */
     private var barGone = false
     private val barCheck: Runnable = Runnable {
@@ -303,6 +310,7 @@ class Acc : AccessibilityService() {
     }
     override fun onConfigurationChanged(c: android.content.res.Configuration) {
         super.onConfigurationChanged(c)
+        runCatching { sticky?.relayout() }
         if (strips?.shown == true) { strips?.hide(); if (strips?.show() != true) strips = null else { main.removeCallbacks(barCheck); main.postDelayed(barCheck, 300) } }   // rotation: new screen size; hide() forgot the bar state
         strips?.rotated(c.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)   // full-screen mode: landscape only
     }
@@ -315,7 +323,7 @@ class Acc : AccessibilityService() {
     }
     override fun onUnbind(intent: android.content.Intent?): Boolean { drop(); return super.onUnbind(intent) }
     override fun onDestroy() { drop(); super.onDestroy() }
-    private fun drop() { runCatching { strips?.hide(); strips = null }; runCatching { unregisterReceiver(wakeUp) }; main.removeCallbacks(trail); main.removeCallbacks(barCheck); main.removeCallbacks(barAgain); main.removeCallbacks(scan1); main.removeCallbacks(scan2); main.removeCallbacks(scan3); if (running === this) running = null; lastError = "acc off"; hideNotice(); runCatching { NavGest.restore(applicationContext) } }
+    private fun drop() { runCatching { strips?.hide(); strips = null }; runCatching { sticky?.hideAll(); sticky = null }; runCatching { unregisterReceiver(wakeUp) }; main.removeCallbacks(trail); main.removeCallbacks(barCheck); main.removeCallbacks(barAgain); main.removeCallbacks(scan1); main.removeCallbacks(scan2); main.removeCallbacks(scan3); if (running === this) running = null; lastError = "acc off"; hideNotice(); runCatching { NavGest.restore(applicationContext) } }
 
     companion object {
         /** AOSP string names of the uninstall / stop / deactivate buttons (Settings, PackageInstaller, SettingsLib). */

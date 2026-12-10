@@ -421,6 +421,20 @@ class TodayPage(
             setPadding(dp(4), dp(12), dp(4), dp(4)); Ic.lead(this, R.drawable.li_plus, pal.accentText); compoundDrawablePadding = dp(8); gravity = Gravity.CENTER_VERTICAL
             k.tap(this, 10f) { editNote(null) }
         }, LinearLayout.LayoutParams(-2, -2))
+        // sticky notes (floating notes): lazy, only when this card is built. Without the accessibility service they cannot float, so they show here.
+        val st = StickyNotes.load(act)
+        if (Acc.running == null && st.any { it.on }) {
+            divider(c)
+            c.addView(k.text(s(R.string.sn_no_acc), 12f, pal.sub).apply { setPadding(0, dp(8), 0, dp(4)); includeFontPadding = true })
+            for (sn in st.filter { it.on }) c.addView(k.text(sn.text.ifBlank { s(R.string.sn_title) }, 15f, pal.text).apply {
+                maxLines = 4; ellipsize = android.text.TextUtils.TruncateAt.END; includeFontPadding = true; setPadding(dp(4), dp(6), dp(4), dp(6))
+                k.tap(this, 12f) { act.startActivity(Intent(act, NoteActivity::class.java)) }
+            }, LinearLayout.LayoutParams(-1, -2))
+        }
+        c.addView(k.text(s(R.string.sn_pin), 14f, pal.accentText, true).apply {
+            setPadding(dp(4), dp(12), dp(4), dp(4)); Ic.lead(this, R.drawable.li_pin, pal.accentText); compoundDrawablePadding = dp(8); gravity = Gravity.CENTER_VERTICAL
+            k.tap(this, 10f) { act.startActivity(Intent(act, NoteActivity::class.java).putExtra("new", true)) }
+        }, LinearLayout.LayoutParams(-2, -2))
         col.addView(c, lp())
     }
 

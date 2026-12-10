@@ -952,5 +952,13 @@ L.vi = {
   "hd.all": "Tất cả ngày",
   "qc.tag": "Lệnh nhanh", "qc.lock": "Khoá màn hình · {0}", "qc.lockN": "Khoá máy {1} · {0}", "qc.lockNAsk": "Khoá máy của {0} trong {1}? Máy mở lại khi hết giờ.",
   "qc.bonus": "Cho thêm {1} · {0}", "qc.bonusAsk": "Cho {0} thêm {1}?", "qc.give": "Cho thêm", "qc.unlock": "Mở khoá · {0}", "qc.unlockAsk": "Mở khoá máy của {0}? Con dùng lại được ngay.", "qc.unlockOk": "Mở khoá",
-  "qc.noLock": "Máy của {0} đang không bị khoá tay", "qc.loc": "Lấy vị trí mới · {0}", "qc.ring": "Đổ chuông · {0}", "qc.msg": "Nhắn {0}: {1}"
+  "qc.noLock": "Máy của {0} đang không bị khoá tay", "qc.loc": "Lấy vị trí mới · {0}", "qc.ring": "Đổ chuông · {0}", "qc.msg": "Nhắn {0}: {1}",
+  "nt.h": "Ghi chú nổi", "nt.d": "Mẩu giấy nhỏ nổi trên mọi app của bé", "nt.chip": "{0} ghi chú", "nt.add": "Thêm ghi chú", "nt.empty": "Chưa có ghi chú nào.",
+  "nt.byP": "Bố mẹ", "nt.byK": "Bé", "nt.hidden": "đang ẩn", "nt.edit": "Sửa", "nt.del": "Xoá", "nt.hide": "Ẩn", "nt.show": "Hiện",
+  "nt.clr": "Xoá ghi chú của bố mẹ", "nt.askDel": "Xoá ghi chú này khỏi máy của bé?", "nt.askClr": "Xoá mọi ghi chú của bố mẹ khỏi máy của bé? Ghi chú của bé vẫn còn.",
+  "nt.sheetNew": "Ghi chú mới", "nt.sheetEdit": "Sửa ghi chú", "nt.ph": "Viết ghi chú…", "nt.hint": "Dòng bắt đầu bằng “- [ ] ” thành việc để bé tick.",
+  "nt.color": "Màu", "nt.media": "Đính kèm", "nt.none": "Không", "nt.img": "Ảnh", "nt.vid": "Video", "nt.web": "Link", "nt.pick": "Chọn tệp", "nt.urlPh": "https://…",
+  "nt.badUrl": "Link phải bắt đầu bằng https://", "nt.empty2": "Viết gì đó hoặc đính kèm trước nhé.", "nt.upl": "Đang gửi tệp…", "nt.upErr": "Gửi tệp chưa được.",
+  "nt.save": "Lưu", "nt.sent": "Đã gửi ghi chú", "nt.gone": "Đã xoá ghi chú", "nt.asNote": "Gửi dạng ghi chú nổi", "nt.asNoteHint": "Hiện nhỏ trên app bé đang dùng, không che cả màn hình.",
+  "nt.c.yellow": "Vàng", "nt.c.pink": "Hồng", "nt.c.blue": "Xanh dương", "nt.c.green": "Xanh lá", "nt.c.purple": "Tím"
 };

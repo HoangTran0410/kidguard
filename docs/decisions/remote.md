@@ -3,6 +3,7 @@
 Index and the rule for adding lines: `README.md`.
 
 ## Decided
+- 2026-12-10 Sticky notes (0.9.96): floating notes = one accessibility overlay window per note (`K/remote/Sticky.kt`, list in prefs `sticky`, state key `sticky` because state `notes` is the launcher kid notes). Docked (`min`) notes share ONE round button (drag, edge snap, trash = hide all) instead of a chip each; popups are overlays with WATCH_OUTSIDE_TOUCH; Poco overlay rules apply (size fields, 45 % check, hidden under keyguard / block card). Kid media is copied to filesDir/sticky (picker uris do not last); parent media = the file `fid` from Shared files. Home flavor has no Acc: notes show in the Today notes card.
 - Telegram alerts go through the relay worker only (secret TG_BOT, own bot per family, webhook path = hash of the token); LAN-only families cannot use them. Text only, same events as FCM, no inline buttons (answering stays in the page)
 - Pairing: PIN required once set; 5 free tries then 5 min lock, doubling; every 3rd wrong pairing guess rotates the code; code checked BEFORE PIN so wrong PINs alone can't lock pairing (66d8d5d, f032b5d)
 - "Reopen pairing" when paired with no PIN opens only after 24 h (Store.recoverAt) and notifies parents; a PIN cancels it. Reason: otherwise the child pairs its own browser and releases (7fc1506). A "Chưa đặt PIN" banner on every tab pushes parents to set one (d39f9dc)

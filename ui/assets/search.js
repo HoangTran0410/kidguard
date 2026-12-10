@@ -14,6 +14,7 @@ const QS = [
   ["rules", "r-block", "safe", "lock-keyhole", ["anti.h", "sd.anti", "anti.debug", "anti.shot"]],
   ["rules", "r-bank", "safe", "landmark", ["bank.t", "sd.bank", "bank.h", "bank.colAcc", "bank.exp", "bank.imp"]],
   ["rules", "r-kid", "safe", "house", ["hm.h", "sd.home", "hm.on", "hm.settings", "hm.shade", "hm.lock", "hm.notes"]],
+  ["rules", "r-kid", "safe", "sticky-note", ["nt.h", "nt.d", "nt.add", "nt.clr", "nt.asNote"]],
   ["rules", "r-kid", "safe", "notebook-pen", ["kn.h", "sd.kind"]], ["rules", "#monCard", "", "eye", ["mon.h", "mon.p"]],
   ["where", "r-lost", "", "siren", ["lost.h", "sd.lost", "lost.on", "lost.msg", "lost.phone"]], ["where", "r-zone", "", "map-pin", ["zone.h", "sd.zone"]], ["where", "r-trk", "", "route", ["trk.h", "sd.trk", "spd.h"]],
   ["set", "s-sec", "", "key-round", ["pin.h", "pin.p"]], ["set", "s-sec", "", "key-round", ["totp.h", "sd.totp"]],

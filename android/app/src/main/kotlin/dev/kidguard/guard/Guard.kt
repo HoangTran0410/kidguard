@@ -724,6 +724,7 @@ class Guard : Service() {
             .put("windDown", GrayFx.state(this, r, windActive))
             .put("update", Update.stateJson(this))
             .put("launcher", runCatching { LauncherSafe.state(this, r, HomeFile.styleId(this), HomeFile.pages(this)) }.getOrDefault(JSONObject()))
+            .put("sticky", runCatching { StickyNotes.stateJson(this) }.getOrDefault(org.json.JSONArray()))   // sticky notes on the kid screen (docs/protocol.md "Sticky notes"; key `sticky`: `notes` is the kid's shared notes)
             .put("notes", runCatching { KidNotes.stateJson(HomeFile.load(this)?.notes) }.getOrDefault(org.json.JSONArray()))   // the kid's notes shared with parents
             .put("sys", Sys.state(this))
             .put("health", runCatching { Health.state(this, store, (0 until list.length()).sumOf { list.getJSONObject(it).optInt("cache") }, SelfAdb.why(this).let { w -> w == null || w == "wifi" || w == "wss" }) }.getOrDefault(JSONObject()))
@@ -920,6 +921,7 @@ class Guard : Service() {
         "chatPull" -> ChatPull.command(this, c)   // family chat: a page of older messages over the relay file channel
         // parent cleared the thread: gone on both sides, the child's log says so (the child cannot clear it)
         "refusedDrop" -> { val pkg = c.optString("pkg"); if (pkg.isBlank()) "bad pkg" else { store.dropRefused(pkg); kick(); "ok" } }
+        "note" -> StickyCmd.run(this, c)   // sticky notes: {op: set|del|clear, note?, id?} (StickyCmd in Sticky side, docs/protocol.md "Sticky notes")
         "chatClear" -> { if (c.optBoolean("files")) Files.deleteChatFiles(this); store.clearChat(); store.log(R.string.log_chat_cleared); runCatching { getSystemService(android.app.NotificationManager::class.java).cancel(3) }; "ok" }
         "snap" -> RemoteSnap.command(this, c)
         "snapList" -> SnapPull.command(this, c)   // photo history page over the relay file channel (LAN: GET /snaps)
@@ -1026,7 +1028,7 @@ class Guard : Service() {
         work.postAtFrontOfQueue {
             stopped = true
             work.removeCallbacks(loopRun); work.removeCallbacks(pokeRun)
-            Listen.stopAll(); CamCall.stop("hangup"); Monitoring.release(this); NotifSync.clear(); LocNag.clear(this); RemoteSnap.clear(this); CamClip.clear(this); runCatching { store.clearListenHist() }; Sms.clear(this); Proj.stop(this); Ring.stop(this); wifiLock(false); motionOff(); FixPerms.release(this)
+            Listen.stopAll(); CamCall.stop("hangup"); Monitoring.release(this); NotifSync.clear(); LocNag.clear(this); RemoteSnap.clear(this); CamClip.clear(this); runCatching { store.clearListenHist() }; Sms.clear(this); Proj.stop(this); Ring.stop(this); wifiLock(false); motionOff(); FixPerms.release(this); runCatching { Sticky.release(this) }
             // C8: the parents hear of it (event -> relay + Telegram) BEFORE the tokens go; the relay creds are kept for the forget call
             val creds = Triple(store.relayUrl, store.relayId, store.relayToken)
             runCatching {
