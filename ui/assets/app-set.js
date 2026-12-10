@@ -66,9 +66,8 @@ function appSettings() {
   ${digestCardHtml()}
   ${notifHealthHtml()}
   <div class="card"><h2>${ic("download")} ${t("au.upd")}</h2><div id="updBox">${updBoxHtml()}</div>${uiPackHtml()}</div>
-  <div class="card row"><b class="sp">${ic("book-open")} ${t("au.guide")}</b><a class="btn" href="${SITE}/${lang === "en" ? "en/" : ""}guide.html" target="_blank" rel="noopener">${ic("external-link")} ${t("open")}</a></div>
-  <button id="abk">${ic("list")} ${t("back")}</button>`;
-  $("#abk").onclick = $("#appSetBack").onclick = appSetClose;
+  <div class="card row"><b class="sp">${ic("book-open")} ${t("au.guide")}</b><a class="btn" href="${SITE}/${lang === "en" ? "en/" : ""}guide.html" target="_blank" rel="noopener">${ic("external-link")} ${t("open")}</a></div>`;
+  $("#appSetBack").onclick = appSetClose;   // owner 2026-12-10: the header back is enough, no second "Quay lại" at the bottom
   $("#app").querySelectorAll("[data-th]").forEach(b => b.onclick = () => {
     theme = b.dataset.th; try { localStorage.setItem("kg.theme", theme); } catch {}
     applyTheme(); appSettings();
@@ -280,7 +279,7 @@ const xfer = (() => {
   function card() {
     const n = relayKids().length;
     return `<div class="card"><h2>${ic("smartphone")} ${t("mv.h")}</h2><p class="mute">${t("mv.p")}</p>
-      ${n ? `${n > 1 ? `<p class="mute" style="margin:8px 0 4px">${t("mv.pick")}</p><div class="row" style="flex-wrap:wrap;gap:6px 14px;margin-bottom:8px">${relayKids().map((k, i) => `<label class="row" style="gap:6px"><input type="checkbox" class="mvK" data-i="${i}" checked> ${esc(k.name || t("kid"))}</label>`).join("")}</div>` : ""}<button id="mvQr">${ic("scan-line")} ${t("mv.qr")}</button>` : `<p class="mute">${t("mv.none")}</p>`}<div id="mvBox">${mvHtml()}</div>
+      ${n ? `<button id="mvQr">${ic("scan-line")} ${t("mv.qr")}</button>` : `<p class="mute">${t("mv.none")}</p>`}<div id="mvBox">${mvHtml()}</div>
       <h3 style="margin:16px 0 4px">${ic("lock")} ${t("bk.h")}</h3><p class="mute">${t("bk.p")}</p>
       <div class="row" style="flex-wrap:wrap;gap:8px"><button id="bkSave">${ic("download")} ${t("bk.save")}</button><button id="bkLoad">${ic("upload")} ${t("bk.load")}</button></div>
       <input type="file" id="bkFile" hidden></div>`;
@@ -293,11 +292,26 @@ const xfer = (() => {
       <div class="row" style="flex-wrap:wrap;gap:8px"><button id="mvStop">${ic("x")} ${t("mv.stop")}</button><button id="mvCopy" class="ghost">${ic("clipboard-copy")} ${t("mv.copy")}</button></div>`;
   }
   // "Huỷ mã": every invite in the code stops working on the relay now (owner 2026-12-10), then the QR goes
+  // a long action on a button: spinner in place of its icon + a live label, then the button back as it was
+  const busyBtn = (b, label) => { if (!b) return () => {}; const h = b.innerHTML; b.disabled = true; b.setAttribute("aria-busy", "true"); const set = l => { b.innerHTML = `<span class="spin"></span> ${esc(l)}`; }; set(label); return Object.assign(() => { b.disabled = false; b.removeAttribute("aria-busy"); b.innerHTML = h; }, { set }); };
   async function stopQr(b, quiet) {
-    const m = mv; if (!m) return; b.disabled = true; let bad = 0;
-    for (const [k, inv] of m.drop) { try { await rcall(k, "/invite", "POST", { drop: inv }); } catch { bad++; } }
-    if (mv === m) mv = null; if ($("#mvBox")) $("#mvBox").innerHTML = "";
+    const m = mv; if (!m) return; const end = quiet ? () => {} : busyBtn(b, t("mv.stopping")); let bad = 0;
+    await Promise.all(m.drop.map(([k, inv]) => rcall(k, "/invite", "POST", { drop: inv }).catch(() => { bad++; })));
+    end(); if (mv === m) mv = null; if ($("#mvBox")) $("#mvBox").innerHTML = "";
     if (!quiet || bad) toast(bad ? "err|" + t("mv.stopBad") : t("mv.stopped"));
+  }
+  // owner 2026-12-10: pick the kids in a sheet (one row each + "all"), not toggles in the card
+  function pickKids(rk) {
+    if (rk.length < 2) return Promise.resolve(rk);
+    const row = (id, name, extra = "") => `<label class="row" style="justify-content:space-between;gap:12px;padding:12px 2px;border-bottom:1px solid var(--line);cursor:pointer${extra}"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${name}</span><input type="checkbox" ${id} checked></label>`;
+    return sheet(`<div class="dp" role="dialog" aria-modal="true" aria-labelledby="askT">${sheetHead("scan-line", t("mv.qr"))}<p class="mute" style="margin:0 0 4px">${t("mv.pick")}</p>
+      ${row('id="mvAll"', `<b>${esc(t("mv.all"))}</b>`)}<div style="max-height:50vh;overflow:auto">${rk.map((k, i) => row(`class="mvK" data-i="${i}"`, esc(k.name || t("kid")))).join("")}</div>
+      <button class="sp" id="mvGo" style="width:100%;margin-top:14px">${ic("scan-line")} <span id="mvGoT"></span></button></div>`, (pop, done) => {
+      const ks = [...pop.querySelectorAll(".mvK")], all = pop.querySelector("#mvAll"), go = pop.querySelector("#mvGo");
+      const upd = () => { const c = ks.filter(x => x.checked).length; all.checked = c === ks.length; all.indeterminate = c > 0 && c < ks.length; go.disabled = !c; pop.querySelector("#mvGoT").textContent = c ? t("mv.goN", c) : t("mv.pickNone"); };
+      ks.forEach(x => x.onchange = upd); all.onchange = () => { ks.forEach(x => x.checked = all.checked); upd(); }; upd();
+      go.onclick = () => done(rk.filter((k, i) => ks[i].checked));
+    });
   }
   function tick() {
     const e = $("#mvLeft"); if (!e || !mv) return;
@@ -308,22 +322,21 @@ const xfer = (() => {
     e.textContent = t("mv.left", Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0")); setTimeout(tick, 1000);
   }
   async function makeQr(b) {
-    b.disabled = true;
-    const rk = relayKids(), box = [...document.querySelectorAll(".mvK")], pick = box.length ? rk.filter((k, i) => box.some(c => c.checked && +c.dataset.i === i)) : rk;
-    if (!pick.length) { b.disabled = false; return toast("err|" + t("mv.pickNone")); }
+    const rk = relayKids(), pick = await pickKids(rk);
+    if (!pick || !pick.length) return;
+    const end = busyBtn(b, t("mv.making", 0, pick.length));
     if (mv) await stopQr($("#mvStop") || b, true).catch(() => {});   // a new code replaces the old one: its invites die too
-    b.disabled = true;
-    const ins = [], names = [], drop = [], outs = kids.filter(k => !rk.includes(k)).map(k => k.name || t("kid"));
-    for (const k of pick) {
-      try {
-        const j = await rcall(k, "/invite", "POST", {});
-        if (!j || !/^[0-9a-f]{32}$/.test(j.inv || "")) throw new Error("x");
-        ins.push([rpOrigin(k), rpCred(k).id, j.inv, (k.name || "").slice(0, 40)]); names.push(k.name || t("kid")); drop.push([k, j.inv]);
-      } catch { outs.push(k.name || t("kid")); }
-    }
-    b.disabled = false;
-    if (!ins.length) return toast("err|" + t("mv.fail"));
-    mv = { link: `${SITE}/app/#mv=${encodeURIComponent(JSON.stringify(ins))}`, exp: Date.now() + 600000, ins: names, outs, drop };
+    const outs = kids.filter(k => !rk.includes(k)).map(k => k.name || t("kid")); let n = 0;
+    // all kids at once (was one after another: ~1 s each), the label counts the answers
+    const got = await Promise.all(pick.map(k => rcall(k, "/invite", "POST", {}).then(j => {
+      if (!j || !/^[0-9a-f]{32}$/.test(j.inv || "")) throw new Error("x");
+      return [k, j.inv];
+    }).catch(() => null).finally(() => end.set(t("mv.making", ++n, pick.length)))));
+    end();
+    const ok = got.filter(Boolean); pick.forEach((k, i) => { if (!got[i]) outs.push(k.name || t("kid")); });
+    if (!ok.length) return toast("err|" + t("mv.fail"));
+    const ins = ok.map(([k, inv]) => [rpOrigin(k), rpCred(k).id, inv, (k.name || "").slice(0, 40)]);
+    mv = { link: `${SITE}/app/#mv=${encodeURIComponent(JSON.stringify(ins))}`, exp: Date.now() + 600000, ins: ok.map(([k]) => k.name || t("kid")), outs, drop: ok };
     if ($("#mvBox")) { $("#mvBox").innerHTML = mvHtml(); tick(); }
   }
   // the new phone: #mv=... (scanned in the parent app, or opened as a link)

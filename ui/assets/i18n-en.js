@@ -150,7 +150,7 @@ L.en = {
   "ban.why": "Details", "ban.hide": "Hide for now",
   "bat.noDay": "No battery data for this day.", "bat.rateD": "~{0}%/hour (whole day)", "bat.h": "Battery history", "bat.now": "Now", "bat.chart": "Battery chart, 2 days", "bat.yest": "Yesterday", "bat.tip": "Touch the chart to see the battery at that time.", "bat.noData": "No data at this time (phone off or KidGuard stopped).", "bat.rate": "Drain when unplugged", "bat.rateV": "~{0}%/hour (last 24 h)", "bat.chNow": "Charging", "bat.chSince": "since {0} ({1}%)", "bat.chLast": "Last charge", "bat.chV": "{0} – {1} ({2}% → {3}%)", "bat.none": "No data yet. The chart shows after about 30 minutes.", "bat.old": "Update KidGuard on the kid's phone to see battery history.", "bat.note": "Green = charging. A break in the line = phone off or KidGuard stopped.",
   "mv.pick": "Pick the kids for the code:", "mv.pickNone": "Pick at least 1 kid.", "mv.stop": "Cancel code", "mv.stopped": "Code cancelled. No other phone can use it now.", "mv.stopBad": "Could not cancel the code for some kids. It ends by itself in 10 minutes.",
-  "mv.copy": "Copy link", "mv.h": "Move to a new phone",
+  "mv.copy": "Copy link", "mv.all": "All", "mv.goN": "Make a code for {0} kids", "mv.making": "Making the code {0}/{1}…", "mv.stopping": "Cancelling…", "mv.h": "Move to a new phone",
   "mv.p": "The new phone scans one code and gets every kid. This phone keeps access: remove it in the kid's Settings > Parents when done.",
   "mv.qr": "Make a move code",
   "mv.none": "No kid is linked over the internet. Use the backup file below.",

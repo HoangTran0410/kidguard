@@ -154,7 +154,7 @@ L.vi = {
   "ban.why": "Chi tiết", "ban.hide": "Ẩn tạm",
   "bat.noDay": "Không có số liệu pin ngày này.", "bat.rateD": "~{0}%/giờ (cả ngày)", "bat.h": "Lịch sử pin", "bat.now": "Bây giờ", "bat.chart": "Biểu đồ pin 2 ngày", "bat.yest": "Hôm qua", "bat.tip": "Chạm vào biểu đồ để xem pin lúc đó.", "bat.noData": "Không có số liệu lúc này (máy tắt hoặc KidGuard bị dừng).", "bat.rate": "Tụt khi không sạc", "bat.rateV": "~{0}%/giờ (24 giờ qua)", "bat.chNow": "Đang sạc", "bat.chSince": "từ {0} ({1}%)", "bat.chLast": "Lần sạc gần nhất", "bat.chV": "{0} – {1} ({2}% → {3}%)", "bat.none": "Chưa có số liệu. Biểu đồ hiện sau khoảng 30 phút.", "bat.old": "Cập nhật KidGuard trên máy của con để xem lịch sử pin.", "bat.note": "Vùng xanh = đang sạc. Đường bị ngắt = máy tắt hoặc KidGuard bị dừng.",
   "mv.pick": "Chọn bé đưa vào mã:", "mv.pickNone": "Chọn ít nhất 1 bé.", "mv.stop": "Huỷ mã", "mv.stopped": "Đã huỷ mã. Máy khác không dùng được nữa.", "mv.stopBad": "Chưa huỷ được mã của vài bé. Mã tự hết hạn sau 10 phút.",
-  "mv.copy": "Sao chép link", "mv.h": "Chuyển sang máy mới",
+  "mv.copy": "Sao chép link", "mv.all": "Tất cả", "mv.goN": "Tạo mã cho {0} bé", "mv.making": "Đang tạo mã {0}/{1}…", "mv.stopping": "Đang huỷ…", "mv.h": "Chuyển sang máy mới",
   "mv.p": "Máy mới quét 1 mã là có đủ các bé. Máy này vẫn giữ quyền: gỡ trong Cài đặt của bé > Bố mẹ khi không dùng nữa.",
   "mv.qr": "Tạo mã chuyển máy",
   "mv.none": "Chưa bé nào nối qua internet. Dùng file sao lưu bên dưới.",

@@ -53,6 +53,7 @@ const SHOTS = [
     { name: "appset", bare: 1, js: `goAppSettings()`, ready: `document.querySelector("#nhBox") && document.querySelector("#uiPk")`, settle: 800 },
     // move to a new phone (2026-11-23): the screen after scanning the one-QR code of the old phone
     { name: "move-recv", bare: 1, js: `xfer.screen(xfer.of(new URLSearchParams({ mv: JSON.stringify([["https://r.example", "0123456789abcdef", "a".repeat(32), "Bin"], ["https://r.example", "fedcba9876543210", "b".repeat(32), "Na"]]) })))`, ready: `document.querySelector("#mvGo")`, settle: 500 },
+    { name: "appset-mvpick", bare: 1, js: `goAppSettings(); setTimeout(() => document.querySelector("#mvQr") && document.querySelector("#mvQr").click(), 400)`, ready: `document.querySelector("#mvGo")`, settle: 600 },
     { name: "appset-move", bare: 1, js: `goAppSettings()`, ready: `document.querySelector("#bkSave")`, scrollTo: "#bkSave", settle: 600 },
     { name: "backup-ask", bare: 1, js: `goAppSettings(); setTimeout(() => $("#bkSave").click(), 300)`, ready: `document.querySelector("#bkP2")`, settle: 500 },
     { name: "gone", bare: 1, js: `open(kids.find(k => k.name === "Lan"))`, ready: `document.querySelector("#forgetGone")`, settle: 800 },
