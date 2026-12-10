@@ -61,7 +61,24 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && dpOpen) dp
 const dkey = t => { const d = new Date(t); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 const hav = (a, b, c, d) => { const R = 6371000, r = Math.PI / 180, dl = (c - a) * r, dn = (d - b) * r, x = Math.sin(dl / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
 const wx = lon => (lon + 180) / 360, wy = lat => { const s = Math.sin(lat * Math.PI / 180); return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); };   // world fraction 0..1
-function allTrack() { const m = new Map(); trk.concat(st.track || [], hd.pts()).forEach(p => m.set(p[0], p)); return [...m.values()].sort((a, b) => a[0] - b[0]); }
+function allTrack() { const m = new Map(); trk.concat(st.track || [], hd.pts()).forEach(p => m.set(p[0], p)); return journey.clean([...m.values()].sort((a, b) => a[0] - b[0])); }
+// GPS spike (owner 2026-12-10: a fix 3 km off for a minute, then back = +6 km): 1-3 points >= 800 m from the points before and after them, which are
+// closer to each other than half that within 20 min, out or back faster than 90 km/h, are left out of the map, km and time. Same rule as HistLogic.spike.
+journey.clean = pts => {
+  const M = 800, V = 25, run = 3, real = p => p && p.length > 2 && p[1] != null, out = []; let a = null;
+  const sp = (r, c) => { if (c[0] - a[0] > 12e5 || hav(a[1], a[2], r[0][1], r[0][2]) < M) return false;
+    const f0 = hav(a[1], a[2], r[0][1], r[0][2]), l0 = hav(r[r.length - 1][1], r[r.length - 1][2], c[1], c[2]); if (l0 < M || hav(a[1], a[2], c[1], c[2]) > Math.min(f0, l0) / 2) return false;
+    const v = (x, y) => hav(x[1], x[2], y[1], y[2]) / Math.max(1, (y[0] - x[0]) / 1000), f = r[0], l = r[r.length - 1]; return v(a, f) > V || v(l, c) > V; };
+  for (let i = 0; i < pts.length;) {
+    const p = pts[i];
+    if (!real(p)) { out.push(p); i++; continue; }
+    let k = 0;
+    if (a) for (let j = 1; j <= run && i + j < pts.length; j++) { const r = pts.slice(i, i + j); if (!r.every(real) || !real(pts[i + j])) break; if (sp(r, pts[i + j])) { k = j; break; } }
+    if (k) { i += k; continue; }
+    out.push(p); a = p; i++;
+  }
+  return out;
+};
 function stopsOf(pts) {
   const out = []; let c = null;
   for (const p of pts) {
@@ -147,7 +164,7 @@ journey.stat = (pts, a, b, zf) => {
   const act = days.filter(x => x.has), tk = days.reduce((a, x) => a + x.km, 0), tm = days.reduce((a, x) => a + x.ms, 0);
   return { days, n: act.length, km: tk, ms: tm, places: pl.sort((x, y) => y.ms - x.ms).slice(0, 5).map(c => ({ z: c.z, lat: c.lat, lon: c.lon, ms: c.ms, n: c.ds.size, ...journey.usual(c.h), best: c.best })) };
 };
-journey.pool = r => { const P = journey.P, m = new Map(); allTrack().forEach(p => m.set(p[0], p)); const R = P.rng[cur.id + "|" + r.a]; if (R) R.pts.forEach(p => m.set(p[0], p)); return [...m.values()].sort((x, y) => x[0] - y[0]); };
+journey.pool = r => { const P = journey.P, m = new Map(); allTrack().forEach(p => m.set(p[0], p)); const R = P.rng[cur.id + "|" + r.a]; if (R) R.pts.forEach(p => m.set(p[0], p)); return journey.clean([...m.values()].sort((x, y) => x[0] - y[0])); };
 journey.plHtml = () => {
   const P = journey.P, r = journey.range(P.m, P.off), nw = hd.new(), now = Date.now(), cl = x => String(Math.floor(x / 60)).padStart(2, "0") + ":" + String(x % 60).padStart(2, "0");
   if (nw && !fxRelay(cur)) {   // LAN: one range call; a finished range is never refetched

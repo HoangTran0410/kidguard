@@ -175,16 +175,55 @@ object HistLogic {
     }
 
     /** Points per local day and km (hops faster than 5 km/min are GPS jumps and skipped; a hop across midnight counts for neither day). */
+    /**
+     * GPS spike (owner 2026-12-10: a fix 3 km off for a minute, then back on the road = +6 km): [run] (1..[SPIKE_RUN] points,
+     * each {t, lat, lon}) between the kept point [a] and the next [c]: its first point >= [SPIKE_M] from a, its last >= SPIKE_M
+     * from c, a and c closer than half of both, within [SPIKE_MS], going out or back faster than [SPIKE_V] (90 km/h). A real out-and-back
+     * (shop and home at 5-min steps) is slower and stays. Same rule as the page's `journey.clean` (tab-where.js).
+     */
+    const val SPIKE_M = 800.0; const val SPIKE_V = 25.0; const val SPIKE_RUN = 3; const val SPIKE_MS = 20 * 60_000L
+    fun spike(a: DoubleArray, run: List<DoubleArray>, c: DoubleArray): Boolean {
+        if (run.isEmpty() || run.size > SPIKE_RUN || c[0] - a[0] > SPIKE_MS) return false
+        val f = run.first(); val l = run.last()
+        val out = Track.meters(a[1], a[2], f[1], f[2]); val back = Track.meters(l[1], l[2], c[1], c[2])
+        if (out < SPIKE_M || back < SPIKE_M || Track.meters(a[1], a[2], c[1], c[2]) > minOf(out, back) / 2) return false
+        fun v(x: DoubleArray, y: DoubleArray) = Track.meters(x[1], x[2], y[1], y[2]) / maxOf(1.0, (y[0] - x[0]) / 1000.0)
+        return v(a, f) > SPIKE_V || v(l, c) > SPIKE_V
+    }
+    /** Streaming spike filter: [add] points in time order, [out] gets the kept ones (at most [SPIKE_RUN] held back); [flush] at the end. */
+    class Spikes(private val out: (Long, Double, Double) -> Unit) {
+        private var a: DoubleArray? = null; private val buf = ArrayList<DoubleArray>(SPIKE_RUN + 1)
+        fun add(t: Long, lat: Double, lon: Double) { buf += doubleArrayOf(t.toDouble(), lat, lon); step(false) }
+        fun flush() = step(true)
+        private fun step(end: Boolean) {
+            while (buf.isNotEmpty()) {
+                val a0 = a
+                if (a0 != null && buf.size >= 2) {
+                    val k = (1..minOf(SPIKE_RUN, buf.size - 1)).firstOrNull { spike(a0, buf.subList(0, it), buf[it]) }
+                    if (k != null) { repeat(k) { buf.removeAt(0) }; continue }
+                }
+                // buf[0] can still turn out a spike only while it is far from a and fewer than SPIKE_RUN + 1 points are known
+                val wait = !end && a0 != null && buf.size <= SPIKE_RUN && Track.meters(a0[1], a0[2], buf[0][1], buf[0][2]) >= SPIKE_M
+                if (wait) return
+                val p = buf.removeAt(0); a = p; out(p[0].toLong(), p[1], p[2])
+            }
+        }
+    }
+
     class DayKm(private val tz: TimeZone) {
-        val n = java.util.TreeMap<String, Int>(); val km = java.util.TreeMap<String, Double>()
+        private val f = Spikes(::feed)
+        private val n0 = java.util.TreeMap<String, Int>(); private val km0 = java.util.TreeMap<String, Double>()
+        val n: Map<String, Int> get() { f.flush(); return n0 }
+        val km: Map<String, Double> get() { f.flush(); return km0 }
         private var s = 0L; private var e = -1L; private var key = ""
         private var lt = 0L; private var la = 0.0; private var lo = 0.0; private var lk = ""; private var has = false
-        fun add(t: Long, lat: Double, lon: Double) {
+        fun add(t: Long, lat: Double, lon: Double) = f.add(t, lat, lon)
+        private fun feed(t: Long, lat: Double, lon: Double) {
             if (t < s || t >= e) { key = dayKey(t, tz); dayRange(key, tz)?.let { s = it.first; e = it.second } }
-            n[key] = (n[key] ?: 0) + 1
+            n0[key] = (n0[key] ?: 0) + 1
             if (has && lk == key && t > lt) {
                 val m = Track.meters(la, lo, lat, lon)
-                if (m / ((t - lt) / 60_000.0) <= 5000.0) km[key] = (km[key] ?: 0.0) + m / 1000.0
+                if (m / ((t - lt) / 60_000.0) <= 5000.0) km0[key] = (km0[key] ?: 0.0) + m / 1000.0
             }
             has = true; lt = t; la = lat; lo = lon; lk = key
             // moving time, same rule as the page's journey.mv / stopsOf: day span minus stops (>= 2 points within 100 m for >= 5 min)
@@ -197,7 +236,7 @@ object HistLogic {
         private var ck = ""; private var cs = 0L; private var ce = 0L; private var ca = 0.0; private var co = 0.0; private var cn = 0
         private fun close() { if (cn >= 2 && ce - cs >= 300_000L) stop[ck] = (stop[ck] ?: 0L) + (ce - cs); cn = 0 }
         /** Time on the move per day (ms); call after the last add. */
-        fun moving(): Map<String, Long> { close(); return t1.mapValues { (k, e) -> (e - (t0[k] ?: e) - (stop[k] ?: 0L)).coerceAtLeast(0L) } }
+        fun moving(): Map<String, Long> { f.flush(); close(); return t1.mapValues { (k, e) -> (e - (t0[k] ?: e) - (stop[k] ?: 0L)).coerceAtLeast(0L) } }
     }
 }
 

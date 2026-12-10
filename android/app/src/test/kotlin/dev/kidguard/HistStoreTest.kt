@@ -65,6 +65,27 @@ class HistStoreTest {
         assertEquals(mapOf("1970-02-20" to 22 * m), k.moving())
     }
 
+    @Test fun dayKmDropsGpsSpikes() {
+        val utc = TimeZone.getTimeZone("UTC"); val m = 60_000L; val t0 = 50 * d + 3_600_000L
+        fun road(i: Int) = doubleArrayOf((t0 + i * m).toDouble(), 10.8 + i * 0.004, 106.63)   // ~27 km/h north
+        // owner 2026-12-10: one fix 3 km off for a minute, then back on the road
+        val one = HistLogic.DayKm(utc)
+        listOf(road(0), road(1), road(2), doubleArrayOf((t0 + 3 * m).toDouble(), 10.812, 106.66), road(4), road(5)).forEach { one.add(it[0].toLong(), it[1], it[2]) }
+        assertEquals(2.22, one.km["1970-02-20"]!!, 0.05); assertEquals(5, one.n["1970-02-20"])
+        // two fixes off while the road goes on
+        val two = HistLogic.DayKm(utc)
+        listOf(road(0), road(1), doubleArrayOf((t0 + 2 * m).toDouble(), 10.8, 106.66), doubleArrayOf((t0 + 3 * m).toDouble(), 10.802, 106.661), road(4), road(5)).forEach { two.add(it[0].toLong(), it[1], it[2]) }
+        assertEquals(2.22, two.km["1970-02-20"]!!, 0.05)
+        // a real trip 3 km out and back at 5-min steps (36 km/h) stays
+        val shop = HistLogic.DayKm(utc)
+        shop.add(t0, 10.8, 106.63); shop.add(t0 + 5 * m, 10.827, 106.63); shop.add(t0 + 10 * m, 10.8, 106.63)
+        assertEquals(6.0, shop.km["1970-02-20"]!!, 0.05)
+        // the last point far off with nothing after it yet: kept (decided when the next one comes)
+        val end = HistLogic.DayKm(utc)
+        listOf(road(0), road(1), doubleArrayOf((t0 + 2 * m).toDouble(), 10.8, 106.66)).forEach { end.add(it[0].toLong(), it[1], it[2]) }
+        assertEquals(3, end.n["1970-02-20"])
+    }
+
     @Test fun relayNameCarriesTheKinds() {
         assertEquals("", HistImport.relayName("kidguard-history.json"))
         assertEquals("trk+ev", HistImport.relayName("kidguard-history.trk+ev.json"))
