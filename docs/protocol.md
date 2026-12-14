@@ -108,7 +108,7 @@ leftMs apps rules location lan relay log`), plus:
   "limitMin": 120,                 // NEW: today's limit in minutes incl. bonus (0 = none)
   "pairUntil": 1793940898493,      // v0.9.2: an opened pairing window (openPairing / PIN on the child) closes at this ms; 0 = closed (also before the first pairing)
   "apps": [{"pkg":"…","label":"…","ms":0,"blocked":"new|…|null","suspended":true,"protected":false,
-            "new": true, "inst": 0, "upd": 0, "ver": "1.2"}],   // 0.9.88: inst / upd = first install / last update (ms), ver = versionName (absent if none). NEW "new": installed after setup and not approved. With rules.monitor, "blocked" is always null (nothing enforced)
+            "new": true, "inst": 0, "upd": 0, "ver": "1.2"}],   // 0.9.88: inst / upd = first install / last update (ms), ver = versionName (absent if none). 0.9.99: "off": true = switched off on the phone by someone else (Settings > Apps > Disable; absent otherwise, and absent for apps in rules.hidden). NEW "new": installed after setup and not approved. With rules.monitor, "blocked" is always null (nothing enforced)
   "wouldBlock": {"pkg": "reason"}, // v0.9.11: what decide() computed but did not enforce (same reasons as apps[].blocked); {} unless rules.monitor
   "history": [                     // NEW: last 7 days before today, newest first
     {"day": "2026-11-05", "ms": 5400000, "top": [{"pkg":"…","label":"…","ms":1200000}]}   // top: up to 5
@@ -1533,7 +1533,7 @@ Only volume, brightness, screen timeout and Do Not Disturb; anything else goes t
   "speed up %", no virus scan). `checks[] = {id, ok, w, fix, v}`: `w` = points lost (0 when ok), `fix` = the page can fix it with one command,
   `v` = value (count / MB / % / days). A check whose value is unknown on this phone is left out. Ids: `devOpts` (fix `devOff`), `installs` (owner only:
   DISALLOW_INSTALL_UNKNOWN_SOURCES / INSTALL_APPS not set), `admins` (device admins besides KidGuard), `sideload` (user apps not from a store;
-  installer via `getInstallSourceInfo`), `patch` (security patch older than 180 days), `storage` (free < 20 %), `cache` (>= 200 MB, fix `clearCache`),
+  installer via `getInstallSourceInfo`), `store` (since 0.9.99: Play Store installed but disabled; no fix command, the page says how), `patch` (security patch older than 180 days), `storage` (free < 20 %), `cache` (>= 200 MB, fix `clearCache`),
   `bg` (user apps allowed to run in the background, >= 10, fix `bgLimit`; needs the self-adb shell), `battery` (< 15 % and not charging).
   `limited` = apps whose background running we switched off (`Store.bgLimited`). `sideload` / `bg` are measured on a thread at most every 10 min, so
   they are missing from the first state after start. `at` = when (ms, 0 = not yet).

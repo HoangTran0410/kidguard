@@ -23,6 +23,12 @@ class HealthLogicTest {
         val r = HealthLogic.evaluate(HealthLogic.In(devOpts = true, installsBlocked = false, patchDays = 400, freePct = 2, cacheMb = 900, sideloaded = 9, bgApps = 40, otherAdmins = 3, battery = 5))
         assertTrue(r.score in 0..10)
     }
+    @Test fun playStoreOff() {
+        val c = HealthLogic.evaluate(HealthLogic.In(storeOff = true)).checks.first { it.id == "store" }
+        assertFalse(c.ok); assertEquals(10, c.weight); assertFalse(c.fixable)
+        assertTrue(HealthLogic.evaluate(HealthLogic.In(storeOff = false)).checks.first { it.id == "store" }.ok)
+        assertTrue(HealthLogic.evaluate(HealthLogic.In()).checks.none { it.id == "store" })
+    }
     @Test fun lowBatteryOkWhileCharging() = assertTrue(HealthLogic.evaluate(HealthLogic.In(battery = 5, charging = true)).checks.first { it.id == "battery" }.ok)
     @Test fun stores() { assertTrue(HealthLogic.isStore("com.android.vending")); assertFalse(HealthLogic.isStore(null)); assertFalse(HealthLogic.isStore("com.android.shell")) }
     @Test fun devOptsUsedByOwnAdbIsInfo() {

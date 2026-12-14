@@ -153,7 +153,7 @@ appsList.sheet = (pkg, onChange) => {
     const x = appsList.find(pkg) || {}, m = appsList.mode(pkg), kv = (k, v) => `<div class="apk"><span class="mute">${k}</span><b>${v}</b></div>`;
     let wk = 0, seen = false; (st.history || []).slice(0, 7).forEach(d => (d.top || []).forEach(a => { if (a.pkg === pkg) { wk += +a.ms || 0; seen = true; } }));
     const gs = (edit.groups || []).filter(g => (g.pkgs || []).includes(pkg)).map(g => esc(g.name || "?")), hid = Array.isArray(edit.hidden) && edit.hidden.includes(pkg);
-    const stat = [hid ? t("f.hidden") : "", x.blocked ? esc(reason(x.blocked)) : "", x.suspended && !x.blocked ? t("f.blocked") : ""].filter(Boolean);
+    const stat = [hid ? t("f.hidden") : "", x.off && !hid ? t("ap.off") : "", x.blocked ? esc(reason(x.blocked)) : "", x.suspended && !x.blocked ? t("f.blocked") : ""].filter(Boolean);
     return `<button type="button" class="apa" data-a="back">${ic("chevron-left")}<span class="x"><b>${t("ap.info")}</b></span></button>
       <div class="apkv">${kv(t("ap.kPkg"), `<span style="overflow-wrap:anywhere">${esc(pkg)}</span> <button type="button" class="ghost sm" data-a="cp" aria-label="${esc(t("ap.cp"))}">${ic("clipboard-copy")}</button>`)}
       ${kv(t("ap.kToday"), fmt(x.ms || 0))}${seen ? kv(t("ap.k7"), fmt(wk)) : ""}
@@ -339,7 +339,7 @@ let cacheBusy = 0;      // clearCache sent at (ms): animated busy box until the 
 let healthBusy = "";   // fix-all / single fix running: the i18n key of the step now; the list is locked, one command at a time
 let scanBusy = 0;       // rescan sent at (ms): the "Quét lại" button spins, the list is locked
 // ---- "Sức khoẻ máy": state.health {score, checks[{id, ok, w, fix, v}], limited} (docs/protocol.md "Phone health"). The score comes from the phone.
-const HL_GROUPS = [["safe", "shield", ["devOpts", "installs", "admins", "sideload", "patch"]], ["speed", "zap", ["storage", "cache", "bg"]], ["bat", "battery-full", ["battery"]]];
+const HL_GROUPS = [["safe", "shield", ["devOpts", "installs", "admins", "sideload", "store", "patch"]], ["speed", "zap", ["storage", "cache", "bg"]], ["bat", "battery-full", ["battery"]]];
 const HL_ORDER = ["cache", "bg", "devOpts"];   // review order: devOpts last (it takes KidGuard's own adb away)
 const HL_STEP = {   // id -> the command and the i18n key of the busy line
   cache: () => ({ id: "cache", c: { type: "clearCache" }, busy: "hl.s.cache" }),

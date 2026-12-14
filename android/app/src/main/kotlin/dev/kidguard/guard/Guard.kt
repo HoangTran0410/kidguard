@@ -531,6 +531,9 @@ class Guard : Service() {
         val i = runCatching { packageManager.getPackageInfo(pkg, 0) }.getOrNull() ?: return null
         return arrayOf<Any>(i.firstInstallTime, i.lastUpdateTime, (i.versionName ?: "").take(30)).also { piCache[pkg] = it }
     }
+    /** Switched off on the phone (Settings > Apps > Disable, or pm disable-user) by someone else: not cached, it changes by hand. */
+    private fun appOff(pkg: String) = runCatching { packageManager.getApplicationEnabledSetting(pkg) }.getOrNull()
+        .let { it == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED || it == android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER }
     @Synchronized private fun sizes(pkg: String): IntArray = mbCache.getOrPut(pkg) { Policy.sizesMb(this, pkg) ?: intArrayOf(-1, 0) }
     @Synchronized private fun cacheMb(pkg: String, now: Long): Int = if (sizeMb(pkg, now) == null) 0 else sizes(pkg)[1]
     @Synchronized private fun forgetSize(pkg: String) { mbCache.remove(pkg) }
@@ -658,6 +661,7 @@ class Guard : Service() {
             list.put(JSONObject().put("pkg", p).put("label", label.take(40)).put("ms", use.ms[p] ?: 0).put("mb", sizeMb(p, now) ?: JSONObject.NULL)
                 .also { o -> cacheMb(p, now).takeIf { it > 0 }?.let { o.put("cache", it) }; if (!Debloat.canClear(p, packageName, never)) o.put("noClear", true) ; pkgInfo(p, now)?.let { i -> o.put("inst", i[0]).put("upd", i[1]); if ((i[2] as String).isNotEmpty()) o.put("ver", i[2]) } }
                 .put("blocked", want[p] ?: JSONObject.NULL).put("suspended", p in susp).put("protected", p in prot).put("new", p in newApps)
+                .also { o -> if (p !in r.hidden && appOff(p)) o.put("off", true) }
                 .also { o -> Health.appFields(p, store, o) })
         }
         val bm = getSystemService(BatteryManager::class.java)
