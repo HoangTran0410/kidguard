@@ -178,6 +178,8 @@
     <string name="log_fixperms">Fix from a parent: %1$s granted again, %2$s need a tap on the phone</string>
     <string name="ch_fix">Permissions to turn on</string>
     <string name="fix_note">A parent asked you to turn on: %1$s. Tap to open it.</string>
+    <string name="adb_ask_note">A parent asked you to turn on Wireless debugging for KidGuard on this Wi-Fi. Tap to open Developer options, turn on Wireless debugging and pick Always allow on this network. You can turn it off again after.</string>
+    <string name="log_adb_ask">A parent asked for Wireless debugging on this Wi-Fi</string>
     <string name="log_dev_on">Parent turned Developer options and USB debugging back on</string>
     <string name="log_dev_off">Parent turned off Developer options and USB debugging</string>
     <string name="log_totp_off">Unlock codes turned off</string>

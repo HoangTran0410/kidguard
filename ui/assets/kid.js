@@ -256,6 +256,7 @@ document.addEventListener("change", confirmGate, true);
 // ui = element ids (a card id disables the whole card) shown disabled with the note + "Update the kid's phone".
 // New relay command or rule key ⇒ add it here: scripts/check-need.mjs fails otherwise (CI + build.sh).
 const NEED = [
+  { v: "0.9.97", cmd: ["adbAsk"] },   // "Nhờ con bật" Wireless debugging (button on a "no adb" result)
   { v: "0.9.96", cmd: ["note"], ui: ["nt-add", "nt-clr", "msgNote"] },   // sticky notes (Rules > kid home > Ghi chú nổi; message sheet tick)
   { v: "0.9.90", rule: ["watchApps", "unusualAlert", "from", "speedAlert", "wifi"], ui: ["f-unu", "mdSt", "f-spd", "zpWb"] },   // unusual-use alert + watched apps (events `unusual`, `watchOpen`); stats `unl` (unlocks)
   { v: "0.9.87", cmd: ["appRemove", "appGet", "apkInstall"], ui: ["apInst"] },   // remote install / uninstall (Apps tab)
@@ -344,7 +345,7 @@ function pinRefused(r) {
 }
 // Commands the worker drops after 10 min when the phone is offline (relay/src/index.js SHORT): a "now" action must not run later by surprise
 // = relay `SHORT` (relay/src/index.js): dropped after 10 min if the phone never took them; everything else waits 24 h
-const SHORT_CMDS = new Set(["uiUpdate", "lock", "locate", "message", "chatClear", "chatFileDel", "chatDel", "snapDel", "snapUp", "snapList", "ring", "wake", "ringStop", "listenStop", "reboot", "clearData", "appRemove", "appGet", "apkInstall", "pinSet", "pinReset", "pinResetCancel", "openPairing", "adbShell", "unlockEnd", "fixPerms", "selfOpen", "tsInstall", "histClear", "histExport"]);
+const SHORT_CMDS = new Set(["adbAsk", "uiUpdate", "lock", "locate", "message", "chatClear", "chatFileDel", "chatDel", "snapDel", "snapUp", "snapList", "ring", "wake", "ringStop", "listenStop", "reboot", "clearData", "appRemove", "appGet", "apkInstall", "pinSet", "pinReset", "pinResetCancel", "openPairing", "adbShell", "unlockEnd", "fixPerms", "selfOpen", "tsInstall", "histClear", "histExport"]);
 async function cmd(c, okMsg, q) {
   const k = cur, a0 = q || (q === false ? null : askOf(c.type)) || (c.type === "message" ? [t("askMsg", c.text), t("send")] : null);
   // dangerous: name the kid in the text, so a dialog for A can never be mistaken for B
@@ -373,7 +374,7 @@ async function cmd(c, okMsg, q) {
 
 // ---- command receipts (0.9.16, contract C4): a queued relay command is remembered by id until the phone says it ran
 // (state.done) or the worker says it dropped it (expired). s: sent | ok | fail | expired.
-const RC_TYPES = new Set(["lock", "wake", "ring", "locate", "message", "reboot", "release", "unpairAll", "unpair", "clearData", "appRemove", "appGet", "apkInstall", "clearCache", "pinSet", "pinReset", "adbShell", "devOn", "devOff", "unlockEnd", "openPairing", "totpSet", "tgSet", "tgOff", "relay", "tailscaleOff", "answer", "selfOpen"]);
+const RC_TYPES = new Set(["adbAsk", "lock", "wake", "ring", "locate", "message", "reboot", "release", "unpairAll", "unpair", "clearData", "appRemove", "appGet", "apkInstall", "clearCache", "pinSet", "pinReset", "adbShell", "devOn", "devOff", "unlockEnd", "openPairing", "totpSet", "tgSet", "tgOff", "relay", "tailscaleOff", "answer", "selfOpen"]);
 let rc = [];   // [{k, id, type, c (the command without its PIN), pin (memory only, until a receipt), at, s, res, doneAt}]
 function rcAdd(k, c, plain) {
   if (!RC_TYPES.has(c.type) || !c.id) return;
@@ -403,7 +404,10 @@ function rcBans() {
   for (const x of rc) {
     if (x.k !== cur) continue;
     const name = tc("cl.", x.type, x.type), id = esc(x.id);
-    const btn = x.s === "expired" ? ` <button type="button" class="pill" data-rcr="${id}">${ic("refresh-cw")} ${t("rc.resend")}</button>` : "";
+    // "no adb" (old kids: clearData "not owner" in basic mode): the parent may ask the child to turn Wireless debugging on; only on this tap (owner 2026-12-14)
+    const noAdb = x.s === "fail" && (x.res === "no adb" || (x.type === "clearData" && x.res === "not owner" && st && st.owner === false));
+    const btn = x.s === "expired" ? ` <button type="button" class="pill" data-rcr="${id}">${ic("refresh-cw")} ${t("rc.resend")}</button>`
+      : noAdb ? ` <button type="button" class="pill" data-rca="${id}">${ic("bell")} ${t("rc.askAdb")}</button>` : "";
     const close = x.s === "sent" || x.s === "ok" ? "" : `<button type="button" class="banx" data-rcx="${id}" aria-label="${esc(t("ban.hide"))}" title="${esc(t("ban.hide"))}">${ic("x")}</button>`;
     const body = x.s === "sent" ? t(x.pin ? "rc.sentPin" : SHORT_CMDS.has(x.type) ? "rc.sentShort" : "rc.sentLong", esc(name))
       : x.s === "ok" ? t("rc.ok", esc(name), hhmm(x.doneAt || x.at))
@@ -414,8 +418,9 @@ function rcBans() {
   return out;
 }
 document.addEventListener("click", e => {
-  const b = e.target.closest && e.target.closest("[data-rcr],[data-rcx]"); if (!b) return;
-  const id = b.dataset.rcr || b.dataset.rcx, x = rc.find(o => o.id === id); if (!x) return;
+  const b = e.target.closest && e.target.closest("[data-rcr],[data-rcx],[data-rca]"); if (!b) return;
+  const id = b.dataset.rcr || b.dataset.rcx || b.dataset.rca, x = rc.find(o => o.id === id); if (!x) return;
+  if (b.dataset.rca) { rc = rc.filter(o => o !== x); updateLive(); if (x.k === cur) cmd({ type: "adbAsk" }, t("rc.askedAdb"), false); return; }
   if (b.dataset.rcx) { rc = rc.filter(o => o !== x); return updateLive(); }
   rc = rc.filter(o => o !== x); updateLive();
   if (x.k === cur) cmd({ ...x.c }, null, false);   // sends again; a PIN-gated one asks for the PIN again

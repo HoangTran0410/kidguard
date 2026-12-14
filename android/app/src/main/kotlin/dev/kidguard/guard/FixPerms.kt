@@ -148,6 +148,39 @@ object FixPerms {
         .setSmallIcon(android.R.drawable.ic_dialog_alert).setContentTitle("KidGuard").setContentText(text)
         .setStyle(android.app.Notification.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true).build()
 
-    /** [Policy.release] / [Guard.release] hook: nothing durable is set here, only our notification goes. */
-    fun release(ctx: Context) { noted = false; runCatching { ctx.getSystemService(NotificationManager::class.java).cancel(NOTE) } }
+    private const val ADB_NOTE = 82
+    const val ADB_ASK = "adbWifi"   // MainActivity EXTRA_ASK_PERM value of the adbAsk notification
+
+    /**
+     * Command `adbAsk` (owner 2026-12-14, Tâm: "no adb" on a Wi-Fi the phone had not trusted for Wireless debugging): sent only when
+     * a parent taps "Nhờ con bật". One notification, nothing opens or turns on by itself ("không làm phiền con, không tự bật").
+     * The child's tap opens Developer options ([openAdb]); turning on Wireless debugging + "Always allow on this network" is theirs.
+     * "ok" | "unsupported" (Android < 11) | "no key" (KidGuard's adb never set up) | "no wifi".
+     */
+    fun askAdb(ctx: Context): String {
+        if (Flavor.HOME || Build.VERSION.SDK_INT < 30) return "unsupported"
+        if (!SelfAdb.hasKey(ctx)) return "no key"
+        if (!SelfAdb.onWifi(ctx)) return "no wifi"
+        return runCatching {
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(NotificationChannel("fix", ctx.getString(R.string.ch_fix), NotificationManager.IMPORTANCE_HIGH))
+            val i = Intent(ctx, MainActivity::class.java).putExtra(EXTRA_ASK_PERM, ADB_ASK)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            val open = PendingIntent.getActivity(ctx, ADB_NOTE, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            nm.notify(ADB_NOTE, Notification(ctx, ctx.getString(R.string.adb_ask_note), open))
+            runCatching { Store.of(ctx).log(R.string.log_adb_ask) }
+            "ok"
+        }.getOrElse { Log.w("KidGuard", "adbAsk", it); "failed" }
+    }
+
+    /** The child tapped the adbAsk notification: Developer options (switched on first when off, so the page opens; that tap is theirs). */
+    fun openAdb(act: android.app.Activity) {
+        val cr = act.contentResolver
+        if (Settings.Global.getInt(cr, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 0 && Sys.wss(act))
+            runCatching { Settings.Global.putInt(cr, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 1) }
+        runCatching { act.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }.onFailure { Log.w("KidGuard", "adbAsk open", it) }
+    }
+
+    /** [Policy.release] / [Guard.release] hook: nothing durable is set here, only our notifications go. */
+    fun release(ctx: Context) { noted = false; runCatching { ctx.getSystemService(NotificationManager::class.java).run { cancel(NOTE); cancel(ADB_NOTE) } } }
 }

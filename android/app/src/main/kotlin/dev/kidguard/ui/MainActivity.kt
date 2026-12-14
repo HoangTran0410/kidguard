@@ -804,7 +804,7 @@ class MainActivity : Activity() {
         intent?.getStringExtra(EXTRA_URGENT)?.let { p -> intent.removeExtra(EXTRA_URGENT); ui.post { askUrgent(p) } }   // "won't open" notification
         if (intent?.getBooleanExtra(EXTRA_ADMIN, false) == true) { intent.removeExtra(EXTRA_ADMIN); ui.post { askAdmin() } }   // lost card: "Parent: turn off"
         // FixPerms (parent's Fix): the system "Allow?" dialog = one tap, instead of App info -> Permissions -> Microphone -> Allow
-        intent?.getStringExtra(EXTRA_ASK_PERM)?.let { id -> intent.removeExtra(EXTRA_ASK_PERM); if (id == "admin") ui.post { Intents.startFirst(this, *Intents.forCap(this, id).toTypedArray()) }; FixPerms.runtime(id)?.let { p -> ui.post { requestPermissions(p, REQ_ASK_PERM) } } }
+        intent?.getStringExtra(EXTRA_ASK_PERM)?.let { id -> intent.removeExtra(EXTRA_ASK_PERM); if (id == FixPerms.ADB_ASK) ui.post { FixPerms.openAdb(this) }; if (id == "admin") ui.post { Intents.startFirst(this, *Intents.forCap(this, id).toTypedArray()) }; FixPerms.runtime(id)?.let { p -> ui.post { requestPermissions(p, REQ_ASK_PERM) } } }
         if (intent?.getBooleanExtra(Quick.EXTRA_MORE, false) == true) {
             intent.removeExtra(Quick.EXTRA_MORE)
             if (Store.of(this).everPaired) {
