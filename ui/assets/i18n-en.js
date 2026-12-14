@@ -305,7 +305,7 @@ L.en = {
   "clean.oldOs": "The kid's phone runs Android {0}. Clear data needs Android 9+, so the button is hidden. Do it on the kid's phone: Settings → Apps → the app → Storage → Clear data.",
   "cr.clearData.unsupported": "Android on the kid's phone is too old (needs 9+): data can't be cleared remotely. Do it on the kid's phone: Settings → Apps → the app → Storage → Clear data.",
   "cr.clearData.protected": "This app is protected (system or KidGuard), its data can't be cleared.", "cr.clearData.failed": "The kid's phone couldn't clear this app's data.",
-  "cr.clearData.not owner": "Clearing app data remotely needs Device Owner.",
+  "cr.clearData.not owner": "The kid's phone could not open KidGuard's own adb (or it needs Device Owner).", "cr.no adb": "The kid's phone could not open KidGuard's own adb. On the kid's phone, turn on Wireless debugging once on this Wi-Fi and pick Always allow.",
   "chip.none": "None", "chip.nTpl": { one: "{0} template", other: "{0} templates" }, "chip.perDay": "{0}/day", "chip.nGrp": { one: "{0} group", other: "{0} groups" },
   "chip.nChore": { one: "{0} chore", other: "{0} chores" }, "chip.nSch": { one: "{0} on", other: "{0} on" }, "chip.nZone": { one: "{0} place", other: "{0} places" }, "chip.every": "every {0}",
   "sd.tpl": "Apply a ready-made rule set or save your own", "sd.daily": "Total screen time per day", "sd.grp": "Several apps sharing one limit and hours",

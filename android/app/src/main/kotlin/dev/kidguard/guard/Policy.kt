@@ -588,7 +588,7 @@ object Policy {
         if (!isOwner(ctx)) {   // no Device Owner: `pm clear` through the self-adb shell
             val cmd = Debloat.clearCmd(pkg)
             if (cmd == null || !Debloat.canClear(pkg, ctx.packageName, neverHide(ctx))) return "protected"
-            val out = SelfAdb.run(ctx, cmd) ?: return "not owner"
+            val out = SelfAdb.run(ctx, cmd) ?: return "no adb"   // was "not owner": the page then blamed Device Owner (owner 2026-12-14, Tâm)
             return if (Debloat.clearOk(out)) "ok" else "failed"
         }
         if (Build.VERSION.SDK_INT < 28) return "unsupported"

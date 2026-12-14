@@ -1248,7 +1248,7 @@ data. No "RAM cleaner" / killing background apps (they restart; costs battery) a
   installer / permission controller, `com.android.providers.*`, Bluetooth / NFC / keychain, and `Policy`'s protected apps.
 - **Command** `clearData {pkg}` (deliver-once): owner on Android 9+ = `DevicePolicyManager.clearApplicationUserData`; without
   Device Owner = `pm clear --user 0 <pkg>` through the self-adb shell (any Android 11+).
-  Result `"ok"` | `"not owner"` (no owner and no shell) | `"unsupported"` (owner, Android < 9) | `"protected"` (never-clear set or KidGuard) | `"failed"`.
+  Result `"ok"` | `"no adb"` (no owner and the self-adb shell could not open; kid < 0.9.97 said `"not owner"`) | `"unsupported"` (owner, Android < 9) | `"protected"` (never-clear set or KidGuard) | `"failed"`.
 - **Command** `clearCache {}` (short-lived, not PIN-gated: nothing is lost): every app's cache, `pm trim-caches 999G` via the
   self-adb shell in both modes; logins and data stay. Per app is impossible from shell (`pm clear --cache-only` is silently
   ignored for uid 2000 and hangs, API 34). Result `"ok"` | `"no adb"` | `"failed"`. Offered when **State** `clearCache: true` (self-adb usable: `SelfAdb.why` null / `wifi` / `wss`). **State** `apps[].mb` = appBytes + dataBytes

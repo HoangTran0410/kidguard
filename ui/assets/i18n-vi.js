@@ -306,7 +306,7 @@ L.vi = {
   "clean.oldOs": "Máy con chạy Android {0}: nút Xoá dữ liệu cần Android 9+ nên đã ẩn. Làm trên máy con: Cài đặt → Ứng dụng → chọn app → Bộ nhớ → Xoá dữ liệu.",
   "cr.clearData.unsupported": "Android máy con quá cũ (cần 9+): không xoá dữ liệu từ xa được. Làm trên máy con: Cài đặt → Ứng dụng → chọn app → Bộ nhớ → Xoá dữ liệu.",
   "cr.clearData.protected": "App này được bảo vệ (hệ thống hoặc KidGuard) nên không xoá dữ liệu.", "cr.clearData.failed": "Máy con không xoá được dữ liệu app này.",
-  "cr.clearData.not owner": "Cần Device Owner để xoá dữ liệu app từ xa.",
+  "cr.clearData.not owner": "Máy con chưa mở được adb riêng của KidGuard (hoặc cần Device Owner).", "cr.no adb": "Máy con chưa mở được adb riêng của KidGuard. Trên máy con, bật Gỡ lỗi không dây một lần ở Wi-Fi này, chọn Luôn cho phép.",
   "chip.none": "Chưa có", "chip.nTpl": "{0} mẫu", "chip.perDay": "{0}/ngày", "chip.nGrp": "{0} nhóm", "chip.nChore": "{0} việc", "chip.nSch": "{0} lịch bật",
   "chip.nZone": "{0} vùng", "chip.every": "mỗi {0}",
   "sd.tpl": "Áp một bộ luật có sẵn hoặc lưu bộ của bạn", "sd.daily": "Tổng thời gian dùng máy mỗi ngày", "sd.grp": "Nhiều app chung một hạn mức, khung giờ",
