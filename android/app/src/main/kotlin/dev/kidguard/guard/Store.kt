@@ -687,6 +687,11 @@ class Store private constructor(private val app: Context) {
         get() = p.getStringSet("bgLim", emptySet())!!.toSet()
         set(v) { p.edit().putStringSet("bgLim", v).commit() }
 
+    /** adb_allowed_connection_time before SelfAdb.keepKey set it to 0 ("" = was unset); null = untouched. Release puts it back. */
+    @get:Synchronized @set:Synchronized var adbConnPrev: String?
+        get() = p.getString("adbConnPrev", null)
+        set(v) { p.edit().putString("adbConnPrev", v).commit() }
+
     @get:Synchronized @set:Synchronized var location: JSONObject?
         get() = p.getString("loc", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
         set(v) { p.edit().putString("loc", v?.toString()).apply() }

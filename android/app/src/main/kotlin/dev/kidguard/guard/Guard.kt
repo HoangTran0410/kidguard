@@ -311,6 +311,7 @@ class Guard : Service() {
         opt("support") { Support.poll(this) }
         opt("adbTcp") { Shell.tick(this, now) }
         opt("autoGrant") { AutoGrant.tick(this, now) }
+        opt("keepKey") { SelfAdb.keepKey(this, store) }
         opt("histGuard") { HistDb.guard(this) }
         val slow = LocPace.slow(stillRuns, motionArmed)
         opt("track") { if (r.trackMin > 0 && now - lastTrackTry >= LocPace.trackEveryMs(r.trackMin, slow) - 5_000L) { lastTrackTry = now; trackFix(r.trackMin) } }

@@ -675,6 +675,7 @@ object Policy {
     private fun releaseAll(ctx: Context, s: Store): String {
         runCatching { Calls.release(ctx, s) }   // CALL_SCREENING role we added through adb goes back
         runCatching { Health.bgRestore(ctx, s) }.onFailure { Log.w(TAG, "bg restore", it) }   // background limits we set (appops) go back to allow, both modes
+        runCatching { SelfAdb.keepKeyUndo(ctx, s) }   // adb authorization timeout back to what it was
         runCatching { FocusStore.release(ctx) }   // study mode: session, DND we set, schedule
         if (!isOwner(ctx)) {
             val off = enableShellDisabled(ctx, s)

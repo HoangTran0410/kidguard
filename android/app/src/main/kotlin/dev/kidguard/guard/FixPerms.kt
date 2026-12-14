@@ -173,12 +173,14 @@ object FixPerms {
         }.getOrElse { Log.w("KidGuard", "adbAsk", it); "failed" }
     }
 
-    /** The child tapped the adbAsk notification: Developer options (switched on first when off, so the page opens; that tap is theirs). */
+    /**
+     * The child tapped the adbAsk notification: KidGuard's own pairing screen (SelfSetupActivity pair mode), which walks them through
+     * Wireless debugging + the 6-digit code. Pairing again is what a revoked key needs (Android drops a key unused for 7 days,
+     * see SelfAdb.keepKey), and it also covers a network never allowed. That tap is theirs; nothing opens without it.
+     */
     fun openAdb(act: android.app.Activity) {
-        val cr = act.contentResolver
-        if (Settings.Global.getInt(cr, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 0 && Sys.wss(act))
-            runCatching { Settings.Global.putInt(cr, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 1) }
-        runCatching { act.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }.onFailure { Log.w("KidGuard", "adbAsk open", it) }
+        runCatching { act.startActivity(Intent(act, SelfSetupActivity::class.java).putExtra(SelfSetupActivity.EXTRA_PAIR, true)) }
+            .onFailure { Log.w("KidGuard", "adbAsk open", it); runCatching { act.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) } }
     }
 
     /** [Policy.release] / [Guard.release] hook: nothing durable is set here, only our notifications go. */

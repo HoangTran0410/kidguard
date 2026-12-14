@@ -172,8 +172,8 @@
     <string name="log_fixperms">Phụ huynh bấm Sửa: %1$s quyền đã cấp lại, %2$s cần chạm trên máy</string>
     <string name="ch_fix">Quyền cần bật</string>
     <string name="fix_note">Phụ huynh nhờ con bật: %1$s. Chạm để mở.</string>
-    <string name="adb_ask_note">Phụ huynh nhờ con bật Gỡ lỗi không dây cho KidGuard ở Wi-Fi này. Chạm để mở Tuỳ chọn nhà phát triển, bật Gỡ lỗi không dây, chọn Luôn cho phép trên mạng này. Xong tắt lại cũng được.</string>
-    <string name="log_adb_ask">Phụ huynh nhờ bật Gỡ lỗi không dây ở Wi-Fi này</string>
+    <string name="adb_ask_note">Phụ huynh nhờ con ghép lại adb cho KidGuard. Chạm và làm theo hướng dẫn (Gỡ lỗi không dây, mã 6 số). Cần Wi-Fi.</string>
+    <string name="log_adb_ask">Phụ huynh nhờ ghép lại adb cho KidGuard</string>
     <string name="log_dev_on">Bố mẹ đã bật lại Tuỳ chọn nhà phát triển và gỡ lỗi USB</string>
     <string name="log_dev_off">Bố mẹ đã tắt Tuỳ chọn nhà phát triển và gỡ lỗi USB</string>
     <string name="log_totp_off">Đã tắt mã mở khoá</string>
