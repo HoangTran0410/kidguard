@@ -30,8 +30,8 @@ function appsList(b) {
   const FILT_H = ["hidden", ic("eye-off") + " " + t("f.hidden")];
   const mode = appsList.mode;
   const isNew = x => x.new && !edit.approved.includes(x.pkg);
-  const FILT = [["all", t("f.all")], ["new", ic("sparkles") + " " + t("f.new")], ["blocked", ic("octagon-x") + " " + t("f.blocked")], ["limited", ic("timer") + " " + t("f.limited")]].concat(Array.isArray(edit.hidden) && edit.hidden.length ? [FILT_H] : []);
-  const pass = x => { const m = mode(x.pkg); return sel.f === "all" || (sel.f === "new" && isNew(x)) || (sel.f === "blocked" && (m === "block" || x.suspended)) || (sel.f === "limited" && m === "limit") || (sel.f === "hidden" && edit.hidden.includes(x.pkg)); };
+  const FILT = [["all", t("f.all")], ["new", ic("sparkles") + " " + t("f.new")], ["blocked", ic("octagon-x") + " " + t("f.blocked")], ["limited", ic("timer") + " " + t("f.limited")]].concat((Array.isArray(edit.hidden) && edit.hidden.length) || appsList.all().some(x => x.off && !x.protected) ? [FILT_H] : []);
+  const pass = x => { const m = mode(x.pkg); return sel.f === "all" || (sel.f === "new" && isNew(x)) || (sel.f === "blocked" && (m === "block" || x.suspended)) || (sel.f === "limited" && m === "limit") || (sel.f === "hidden" && (edit.hidden.includes(x.pkg) || x.off)); };
   // "trinh duyet" finds "Trình duyệt"; the package name matches as typed
   const visible = () => { const raw = sel.q.trim().toLowerCase(), q = qsFold(raw); return appsList.all().filter(x => !x.protected && pass(x) && (!raw || (q && qsFold(x.label).includes(q)) || x.pkg.toLowerCase().includes(raw))); };
   b.innerHTML = `<div><div class="row"><b class="sp">${t("apps.h", st.apps.length)}</b><button id="selTog" class="sm${sel.on ? " pri" : ""}">${sel.on ? ic("x") + " " + t("sel.exit") : ic("square-check") + " " + t("sel.on")}</button></div>
@@ -77,7 +77,7 @@ function appsList(b) {
   const rowHtml = x => {
       const m = mode(x.pkg), nw = isNew(x);
       // ONE tag: the enforced state, only when the mode chip beside it does not already say it (A2.7)
-      const hid = edit.hidden.includes(x.pkg), on = x.suspended || x.blocked, tag = hid ? tagEl("", "eye-off", t("f.hidden")) : nw ? tagEl("", "sparkles", t("newInst"), "background:#fef3c7;color:#92400e")
+      const hid = edit.hidden.includes(x.pkg), on = x.suspended || x.blocked, tag = hid ? tagEl("", "eye-off", t("f.hidden")) : x.off ? tagEl("warn", "ban", t("f.off")) : nw ? tagEl("", "sparkles", t("newInst"), "background:#fef3c7;color:#92400e")
         : on ? (m === "block" && x.blocked === "blocked" ? "" : `<span class="tag bad">${reason(x.blocked)}</span>`)
         : m === "block" ? tagEl("warn", "hourglass", t("app.waitPhone")) : "";
       const info = `<div class="nm"><b>${esc(x.label)}</b><span class="mute">${t("todayV", fmt(x.ms))}${tag}</span></div>`;
