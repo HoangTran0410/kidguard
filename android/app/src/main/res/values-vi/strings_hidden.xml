@@ -19,6 +19,6 @@
     <string name="hm_hid_new_l">app mới, chờ bố mẹ đồng ý</string>
     <string name="hm_hid_study_l">không dùng trong giờ học</string>
     <string name="hm_hid_off">Đang tắt</string>
-    <string name="hm_hid_off_l">đang bị tắt trên máy, nhờ bố mẹ bật lại</string>
+    <string name="hm_hid_off_l">đang tắt trên máy, nhờ bố mẹ bật</string>
     <string name="hm_hid_off_open">Bấm "Bật" để dùng lại app</string>
 </resources>

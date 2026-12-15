@@ -21,6 +21,6 @@
     <string name="hm_hid_new_l">new app, waiting for parents\' OK</string>
     <string name="hm_hid_study_l">not a study app, back after study</string>
     <string name="hm_hid_off">Switched off</string>
-    <string name="hm_hid_off_l">switched off on this phone, ask a parent to turn it back on</string>
+    <string name="hm_hid_off_l">off on this phone, ask a parent</string>
     <string name="hm_hid_off_open">Tap "Enable" to use it again</string>
 </resources>
