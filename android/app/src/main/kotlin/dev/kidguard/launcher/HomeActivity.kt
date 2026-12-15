@@ -139,6 +139,8 @@ class HomeActivity : Activity() {
     internal var drag: DragSt? = null
     internal var folderDrag: FolderDrag? = null   // a drag re-arranging the open folder (HomeFolder.kt)
     internal var tempPage = false
+    /** Grid icons not drawn (app switched off / hidden by a rule): they keep their cell but don't block a drag (HomeLayout.ghostIds). */
+    internal var ghosts: Set<String> = emptySet()
     /** Edit mode (HomeEdit.kt): pages shrink, a tap picks / unpicks a grid item, bulk actions in the bottom bar. */
     internal var editing = false
     internal val picked = LinkedHashSet<String>()   // picked grid item ids
@@ -530,6 +532,7 @@ class HomeActivity : Activity() {
         val dial = dialer()
         m = HomeLayout.appendNew(m, visible.map { it.pkg }.filter { it != dial })
         if (m != model) { HomeFile.save(this, m); model = m }
+        ghosts = HomeLayout.ghostIds(m) { p -> all[p] == null || show[p] == LauncherLogic.Show.HIDE }
         IconCache.look(m.style.rim, m.style.fill)
         lap("new")
         awSync(m); lap("aw")
