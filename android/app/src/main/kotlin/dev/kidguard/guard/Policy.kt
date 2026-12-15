@@ -514,6 +514,22 @@ object Policy {
         return now
     }
 
+    /**
+     * Command `appOn {pkg}`: turns back on an app someone switched off by hand (Settings, or `pm disable-user`), which the phone's
+     * Settings can't undo for a downloaded app (no Enable button on ColorOS). Through KidGuard's own adb shell. An app the parents
+     * hide stays hidden ("hidden": the page uses Show for those). "ok" | "hidden" | "no adb" | "failed" | "bad pkg".
+     */
+    fun appOn(ctx: Context, s: Store, pkg: String): String {
+        if (!Debloat.validPkg(pkg)) return "bad pkg"
+        if (pkg in s.rules.hidden) return "hidden"
+        if (!disabledByUser(ctx, pkg)) return "ok"
+        if (!SelfAdb.ensure(ctx)) return "no adb"
+        val out = SelfAdb.run(ctx, Debloat.enableCmd(pkg)!!) ?: return "no adb"
+        if (!Debloat.enableOk(out)) return "failed"
+        s.shellDisabled = s.shellDisabled - pkg
+        return "ok"
+    }
+
     /** Disabled for the user (`pm disable-user`) or removed for the user with the APK kept (`pm uninstall -k --user 0`, see [Debloat.disableCmd]). */
     private fun disabledByUser(ctx: Context, pkg: String): Boolean = runCatching {
         @Suppress("DEPRECATION") val ai = ctx.packageManager.getApplicationInfo(pkg, PackageManager.MATCH_UNINSTALLED_PACKAGES)

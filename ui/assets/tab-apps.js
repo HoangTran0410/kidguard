@@ -173,6 +173,7 @@ appsList.sheet = (pkg, onChange) => {
     const grp = edit.groups || [], back = " " + t("ap.back");
     const more = [
       nw ? act("new", "sparkles", t("permit"), t("newInst")) : "",
+      x.off && !edit.hidden?.includes(pkg) && !prot && !kidOld("0.9.101") ? act("on", "circle-check", t("ap.on"), t("ap.onD")) : "",
       canHide ? act("hide", "eye-off", t(edit.hidden.includes(pkg) ? "ap.unhide" : "ap.hide"), t("ap.hideD")) : "",
       Array.isArray(edit.accPause) && !noWss ? act("pause", "landmark", t(dev ? "ap.pauseAcc" : "ap.pauseBoth"), t(dev ? "ap.pauseAccD" : "ap.pauseBothD") + back, "", edit.accPause.includes(pkg)) : "",
       dev && !noWss ? act("pdev", "terminal", t("ap.pauseDev"), t("ap.pauseDevD") + back, "", edit.devPause.includes(pkg)) : "",
@@ -206,6 +207,7 @@ appsList.sheet = (pkg, onChange) => {
       else if (a === "info") { view = "info"; draw('[data-a="back"]'); }
       else if (a === "back") { view = "main"; draw('[data-a="info"]'); }
       else if (a === "cp") { navigator.clipboard?.writeText(pkg).then(() => toast("ok|" + t("copied")), () => toast("warn|" + t("copyFail"))); }
+      else if (a === "on") { done(true); cmd({ type: "appOn", pkg }, t("ap.onSent"), false); }
       else if (a === "play") { done(true); cmd({ type: "appGet", pkg }, t("ap.playSent"), false); }
       else if (a === "gnew") { newG = true; draw("#apGn"); }
       else if (a === "gok") { const n = box.querySelector("#apGn").value.trim().slice(0, 40); if (!n) return box.querySelector("#apGn").focus(); if (edit.groups.length < 10) { edit.groups.push({ id: newId("g"), name: n, pkgs: [pkg], min: 60, hours: [] }); changed(); } newG = false; draw(); }

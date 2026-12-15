@@ -124,8 +124,9 @@ private fun HomeActivity.hiddenCell(a: HomeActivity.AppE, why: String): View {
         LinearLayout.LayoutParams(-1, -2))
     box.contentDescription = a.label + ": " + reason
     kit.tap(box, 12f) {
-        // switched off by hand and the kid may use Settings: open the app's page there, "Enable" is one tap
-        if (why == "off" && settingsOk(Store.of(this).rules) && runCatching {
+        // switched off by hand and the kid may use Settings: open the app's page there, "Enable" is one tap. Only system apps:
+        // ColorOS (and stock Android) show no Enable button for a downloaded app, only Force stop / Uninstall (owner, Tâm 2026-12-15)
+        if (why == "off" && settingsOk(Store.of(this).rules) && sysApp(a.pkg) && runCatching {
                 startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + a.pkg))
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) toast(getString(R.string.hm_hid_off_open))
         else toast(a.label.take(14) + ": " + reasonLong(why))
@@ -156,3 +157,7 @@ internal fun HomeActivity.openRelated(intent: android.content.Intent, from: View
 
 internal fun clockIntent() = android.content.Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS)
 internal fun calendarIntent() = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_APP_CALENDAR)
+
+private fun HomeActivity.sysApp(pkg: String): Boolean = runCatching {
+    packageManager.getApplicationInfo(pkg, android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS).flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0
+}.getOrDefault(false)

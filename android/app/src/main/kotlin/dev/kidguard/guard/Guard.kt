@@ -978,6 +978,7 @@ class Guard : Service() {
         "bgRestore" -> Health.bgRestore(this, store, c.optJSONArray("pkgs")?.let { a -> (0 until a.length()).map { a.optString(it) } }).also { if (it == "ok") kick() }
         "fixPerms" -> FixPerms.fix(this)
         "adbAsk" -> FixPerms.askAdb(this)
+        "appOn" -> Policy.appOn(this, store, c.optString("pkg")).also { if (it == "ok") kick() }
         "clearCache" -> Policy.clearCaches(this).also { if (it == "ok") { forgetSizes(); store.log(R.string.log_cleared_cache); kick() } }
         "update" -> if (Update.start(this, true)) "ok" else "busy"
         "uiUpdate" -> if (UiServe.hub(this).checkAsync(0)) "ok" else "busy"   // the page polls /ui/pack.json for the result
