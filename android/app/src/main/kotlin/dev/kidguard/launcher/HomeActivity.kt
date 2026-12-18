@@ -1529,9 +1529,16 @@ class HomeActivity : Activity() {
             // extra below the widget rather than stretch it
             val h = Math.round(lp.h * minOf(ch.toFloat(), pw.toFloat()) - g).coerceAtMost(lp.h * ch - gap - top)
             // and placed on that pitch down too (as x across): gaps between widgets equal both ways (POCO: 69 across, was 85 down)
-            val y = top + Math.round(lp.y * (minOf(ch.toFloat(), pw.toFloat()) - ch))
+            // but a row that has icons resets it: a widget beside icons starts on their icon top (owner's Oppo 2026-12-17: the
+            // month 2x2 on row 4 next to two icon rows sat 4 x 13 px high, under a 4x4 timetable)
+            val step = minOf(ch.toFloat(), pw.toFloat()) - ch
+            var off = 0f
+            for (r in 1..lp.y) off = if (r < iconRows.size && iconRows[r]) 0f else off + step
+            val y = top + Math.round(off)
             return intArrayOf(x, y, w, h, Math.round(g))
         }
+        /** Rows that hold a drawn icon / folder (set in onLayout); see [box]. */
+        private var iconRows = BooleanArray(0)
 
         /**
          * Other apps' widgets get Android's default widget padding (8 dp, framework `default_app_widget_padding`) around the
@@ -1592,6 +1599,11 @@ class HomeActivity : Activity() {
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val cw = (r - l - 2 * side) / cols; val ch = pitchH(r - l, b - t); val y0 = gridTop(b - t)
+            iconRows = BooleanArray(rows)
+            for (i in 0 until childCount) {
+                val c = getChildAt(i); val lp = c.layoutParams as? CellLP ?: continue
+                if (!lp.widget && c.visibility == View.VISIBLE) for (yy in lp.y until minOf(rows, lp.y + lp.h)) iconRows[yy] = true
+            }
             for (i in 0 until childCount) {
                 val c = getChildAt(i); val lp = c.layoutParams as CellLP
                 val (ix, top, _, _, g) = box(cw, ch, lp)
