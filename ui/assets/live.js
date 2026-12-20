@@ -53,11 +53,78 @@ function netSheet() {
     ${n.type === "wifi" ? kv(t("net.ssid"), n.ssid ? esc(n.ssid) : `<span class="mute" style="font-weight:400">${t("net.noSsid")}</span>`) : ""}
     ${kv(t("net.carrier"), n.carrier && esc(n.carrier))}
     ${n.rssi != null ? kv(t("net.signal"), (n.bars != null ? n.bars + "/4 · " : "") + n.rssi + " dBm") : ""}
-    ${kv(t("net.band"), n.ghz && n.ghz + " GHz")}${kv(t("net.speed"), n.mbps && n.mbps + " Mbps")}
+    ${kv(t("net.band"), n.ghz ? n.ghz + " GHz" : n.gen)}${kv(t("net.speed"), n.mbps && n.mbps + " Mbps")}
     ${kv(t("net.ip"), n.ip && esc(n.ip))}${st.ts ? kv(t("net.ts"), ts) : ""}
     ${kv(t("net.mac"), n.hwMac && esc(n.hwMac))}${n.hwMac && n.type === "wifi" ? `<p class="mute">${t("net.macNote")}</p>` : ""}
-    ${kv(t("net.seen"), ago(lastSeen()))}</div>`);
+    ${kv(t("net.seen"), ago(lastSeen()))}
+    <h3 style="margin:16px 0 4px">${ic("history")} ${t("nlg.h")}</h3><div id="netHistBox"></div></div>`, pop => netSheet.hist(pop.querySelector("#netHistBox")));
 }
+// Network history (owner 2026-12-20 "lịch sử kết nối wifi/3g, từng wifi, thời gian, sóng"): logday `net` = stretches
+// [t, e, type, name, bssid, band, lowest dBm, avg dBm, avg bars] from the phone's kghist.db (kid 0.9.106; absent = older app).
+// Any day incl. today comes over logday (LAN direct, relay POST + poll): stretches are not in the state.
+netSheet.hist = function (box) {
+  const k = cur, today = dkey(Date.now()), cache = {};
+  const oldest = st.hist && st.hist.oldest > 0 ? dkey(st.hist.oldest) : today;
+  let day = today, busy = "", err = "";
+  const icn = ty => ty === "wifi" ? "wifi" : ty === "cell" ? "signal" : ty === "none" ? "wifi-off" : "globe";
+  const tone = ty => ty === "wifi" ? "var(--accent)" : ty === "cell" ? "var(--warn)" : ty === "none" ? "var(--bad)" : "var(--mute)";
+  const nameOf = r => r[3] ? esc(r[3]) : r[2] === "wifi" ? t("nlg.noName") : esc(tc("dv.n.", r[2], r[2]));
+  const band = r => !r[5] ? "" : r[2] === "wifi" ? r[5] + " GHz" : r[5];
+  const load = async d => {
+    const alive = () => cur === k && day === d && box.isConnected;
+    if (fxRelay(k)) {
+      let j = await call(k, "/logday", "POST", { day: d }); const asked = +j.asked || 0, fresh = x => x && (!asked || +x.at >= asked);
+      for (let i = 0; !fresh(j.logday) && i < 25 && alive(); i++) { await new Promise(r => setTimeout(r, 3000)); j = await call(k, "/logday?day=" + d).catch(() => ({})); }
+      if (!fresh(j.logday)) throw errOf("timeout", t("dv.old"));
+      return j.logday.net;
+    }
+    return (await call(k, "/logday?day=" + d)).net;
+  };
+  const body = () => {
+    const pick = `<div style="margin:4px 0 8px">${dayBtn("net", { sel: day, min: oldest < today ? oldest : today, max: today, nav: true, onPick: d => { day = d; draw(); } })}</div>`;
+    const L = cache[day];
+    if (busy === day && !L) return pick + `<p class="mute">${t("seen.wait")}</p>`;
+    if (err && !L) return pick + `<p class="mute">${ic("triangle-alert")} ${esc(err)}</p>`;
+    if (L === null) return pick + `<p class="mute">${ic("triangle-alert")} ${t("nlg.old")}</p>`;
+    if (!L) return pick;
+    const d0 = new Date(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10)).getTime(), d1 = new Date(d0).setDate(new Date(d0).getDate() + 1);
+    const end = Math.min(d1, Date.now()), R = L.filter(r => Array.isArray(r) && r.length >= 9 && r[1] >= d0 && r[0] < d1).sort((a, b) => a[0] - b[0]);
+    if (!R.length) return pick + `<p class="mute">${t("nlg.none")}</p><p class="mute" style="font-size:12px">${ic("info")} ${t("nlg.note")}</p>`;
+    const cl = r => [Math.max(r[0], d0), Math.min(r[1], end)], last = R[R.length - 1];
+    const live = day === today && Date.now() - last[1] < 15 * 60000;   // the open stretch: still on it
+    const span = r => { const [a, b] = cl(r); return Math.max(0, (r === last && live ? end : b) - a); };
+    // 24 h strip: one coloured block per stretch, empty = no data
+    const W = d1 - d0, strip = R.map(r => { const [a] = cl(r), w = span(r); return w > 0 ? `<i style="position:absolute;top:0;bottom:0;left:${((a - d0) / W * 100).toFixed(2)}%;width:${Math.max(.3, w / W * 100).toFixed(2)}%;background:${tone(r[2])}"></i>` : ""; }).join("");
+    const by = {}; R.forEach(r => { const key = r[2] + "|" + r[3]; (by[key] = by[key] || { r, ms: 0, n: 0 }).ms += span(r); by[key].n++; });
+    const tot = Object.values(by).sort((a, b) => b.ms - a.ms);
+    const sig = r => r[7] == null ? "" : `<div class="mute" style="font-size:12px">${t("nlg.sig", t(r[8] >= 3 ? "nlg.q3" : r[8] >= 2 ? "nlg.q2" : "nlg.q1"), r[8], r[7], r[6])}</div>`;
+    const row = (i, main, sub, extra) => `<div class="row" style="align-items:flex-start;gap:10px;padding:6px 0;border-top:1px solid var(--line)">${i}<div class="sp" style="min-width:0"><b style="overflow-wrap:anywhere">${main}</b><div class="mute" style="font-size:13px">${sub}</div>${extra || ""}</div></div>`;
+    const dot = ty => `<span style="color:${tone(ty)};flex:none">${ic(icn(ty))}</span>`;
+    let list = "", prevE = 0;
+    for (const r of R.slice().reverse()) {
+      if (prevE && prevE - r[1] > 5 * 60000) list += row(`<span class="mute" style="flex:none">${ic("circle-dashed")}</span>`, `<span class="mute" style="font-weight:400">${t("nlg.gap")}</span>`, `${hhmm(r[1])} – ${hhmm(prevE)}`);
+      const [a, b] = cl(r), open = r === last && live;
+      list += row(dot(r[2]), nameOf(r) + (band(r) ? ` <span class="mute" style="font-weight:400">· ${band(r)}</span>` : ""),
+        `${r[0] < d0 ? "‹ " : ""}${hhmm(a)} – ${open ? t("nlg.now") : hhmm(b)} · ${fmt(span(r))}`, sig(r));
+      prevE = r[0];
+    }
+    return `${pick}<div role="img" aria-label="${esc(t("nlg.bar"))}" style="position:relative;height:14px;border-radius:7px;overflow:hidden;background:var(--line);margin:4px 0 2px">${strip}</div>
+      <div class="row mute" style="font-size:11px;justify-content:space-between"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div>
+      <p style="margin:10px 0 2px"><b>${t("nlg.by")}</b></p>${tot.map(x => row(dot(x.r[2]), nameOf(x.r), `${fmt(x.ms)} · ${t("nlg.times", x.n)}`)).join("")}
+      <p style="margin:12px 0 2px"><b>${t("nlg.list")}</b></p>${list}
+      <p class="mute" style="font-size:12px">${ic("info")} ${t("nlg.note")}</p>`;
+  };
+  const draw = () => {
+    if (!box.isConnected) return;
+    if (!(day in cache) && busy !== day) {
+      busy = day; err = ""; const d = day;
+      load(d).then(a => { cache[d] = Array.isArray(a) ? a : null; }).catch(e => { if (day === d) err = e.message || String(e.raw || e); })
+        .finally(() => { if (busy === d) busy = ""; if (day === d) draw(); });
+    }
+    box.innerHTML = body(); dpBind(box);
+  };
+  draw();
+};
 document.addEventListener("click", e => { if (e.target.closest && e.target.closest("#pcNet")) netSheet(); });
 // Battery history (owner 2026-11-22): state.batLog = [[t, pct, charging 0/1]] since yesterday's midnight, one point per
 // change or 30 min (BatLog.kt). Line breaks after 90 min with no point (phone off / app stopped); charging = green band.

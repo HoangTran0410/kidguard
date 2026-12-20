@@ -3,7 +3,7 @@
 // and the Location tab's any-day calendar (LAN /track?summary=1 + ?day=, relay logday trk + tdays). One module object (hd): kid apps < 0.9.83 have
 // no state.hist and keep the old 7-day behaviour.
 const hd = {
-  KS: ["log", "ev", "trk", "bat", "chat", "file", "shot"],   // every kind (clear); chat / file / shot need kid 0.9.84 (state.hist.b lists what the phone has)
+  KS: ["log", "ev", "trk", "bat", "net", "chat", "file", "shot"],   // every kind (clear); chat / file / shot need kid 0.9.84, net 0.9.106 (state.hist.b lists what the phone has)
   EK: ["log", "ev", "trk", "bat", "chat", "file"],           // what a backup holds: rows only, never the photo files (shot)
   has: k => !!(st && st.hist && st.hist.b && k in st.hist.b),
   f: null,    // card form state (per kid): c = clear kinds, e = export kinds, i = import kinds, days, from, to, fmt, file, head, busy, msg, pct

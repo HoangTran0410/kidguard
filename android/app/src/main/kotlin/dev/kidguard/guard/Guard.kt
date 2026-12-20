@@ -347,6 +347,7 @@ class Guard : Service() {
             store.loggedNew = (store.loggedNew + n).intersect(apps.keys)
         }
         opt("battery") { batteryCheck() }
+        opt("net") { netCheck() }
         opt("requests") { store.expireRequests(now) }   // an open request ends with the day
         opt("sim") { simCheck() }
         val newApps = if (r.blockNew) fresh else emptySet()
@@ -574,6 +575,20 @@ class Guard : Service() {
             if (h.installed) store.appEvent("unusual", h.pkg, h.todayMs, h.avgMs, R.string.ev_unusual_new, l, UnusualLogic.dur(h.todayMs))
             else store.appEvent("unusual", h.pkg, h.todayMs, h.avgMs, R.string.ev_unusual, l, UnusualLogic.dur(h.todayMs), UnusualLogic.dur(h.avgMs))
         }
+    }
+
+    // network history (NetLog): the open stretch lives here, HistDb gets it on a change or every NetLog.FLUSH_MS
+    @Volatile private var netSeg: NetLog.Seg? = null
+    private var netWrote = 0L
+    private var netLoaded = false
+    /** The live open stretch (HistDb.net merges it into the day answer: the stored copy can be 5 min old). */
+    fun netOpen(): NetLog.Seg? = netSeg
+    private fun netCheck() {
+        if (Flavor.HOME) return
+        if (!netLoaded) { netLoaded = true; netSeg = HistDb.lastNet(this); netWrote = netSeg?.e ?: 0L }   // continue the stretch from before a restart
+        val r = NetLog.step(netSeg, System.currentTimeMillis(), DeviceInfo.netSample(this), netWrote)
+        netSeg = r.open
+        if (r.write.isNotEmpty()) { r.write.forEach { HistDb.putNet(this, it) }; netWrote = r.open.e }
     }
 
     private fun batteryCheck() {

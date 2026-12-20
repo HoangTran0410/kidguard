@@ -151,8 +151,11 @@ object DeviceInfo {
             wi?.frequency?.takeIf { it > 0 }?.let { o.put("ghz", if (it >= 5925) 6.0 else if (it >= 4900) 5.0 else 2.4) }
             wi?.linkSpeed?.takeIf { it > 0 }?.let { o.put("mbps", it) }
         }
-        if (n.type == "cell") runCatching { ctx.getSystemService(TelephonyManager::class.java)?.networkOperatorName }.getOrNull()
-            ?.takeIf { it.isNotBlank() }?.let { o.put("carrier", it) }
+        if (n.type == "cell") {
+            runCatching { ctx.getSystemService(TelephonyManager::class.java)?.networkOperatorName }.getOrNull()
+                ?.takeIf { it.isNotBlank() }?.let { o.put("carrier", it) }
+            cell(ctx)?.let { (gen, dbm, lvl) -> if (gen.isNotEmpty()) o.put("gen", gen); if (dbm != null && lvl != null) o.put("rssi", dbm).put("bars", lvl) }
+        }
         if (Policy.isOwner(ctx)) runCatching {
             ctx.getSystemService(android.app.admin.DevicePolicyManager::class.java).getWifiMacAddress(Policy.admin(ctx))
         }.getOrNull()?.takeIf { it.isNotBlank() }?.let { o.put("hwMac", it) }
@@ -169,6 +172,44 @@ object DeviceInfo {
         val wi = ctx.getSystemService(WifiManager::class.java)?.connectionInfo ?: return@runCatching null
         if (wi.supplicantState != android.net.wifi.SupplicantState.COMPLETED) null else WifiZoneLogic.norm(wi.bssid)
     }.getOrNull()
+
+    /**
+     * Mobile signal without any permission (Android 9+ `getSignalStrength`): generation ("2G".."5G", "" = unknown, 10+),
+     * dBm and bars 0-4 (null below 9 / no SIM). 5G NSA reports an NR strength next to LTE: counted as 5G.
+     */
+    private fun cell(ctx: Context): Triple<String, Int?, Int?>? = runCatching {
+        if (Build.VERSION.SDK_INT < 28) return@runCatching null
+        val ss = ctx.getSystemService(TelephonyManager::class.java)?.signalStrength ?: return@runCatching null
+        if (Build.VERSION.SDK_INT < 29) return@runCatching Triple("", null, ss.level)
+        val all = ss.cellSignalStrengths
+        val c = all.firstOrNull { it is android.telephony.CellSignalStrengthNr } ?: all.firstOrNull()
+        val gen = when (c) {
+            is android.telephony.CellSignalStrengthNr -> "5G"
+            is android.telephony.CellSignalStrengthLte -> "4G"
+            is android.telephony.CellSignalStrengthWcdma, is android.telephony.CellSignalStrengthTdscdma -> "3G"
+            is android.telephony.CellSignalStrengthGsm, is android.telephony.CellSignalStrengthCdma -> "2G"
+            else -> ""
+        }
+        val dbm = c?.dbm?.takeIf { it in -150..-20 }
+        Triple(gen, dbm, if (dbm != null) (c?.level ?: ss.level).coerceIn(0, 4) else null)
+    }.getOrNull()
+
+    /** One look at the link for the network history ([NetLog]): cheap binder calls, no scan. Wi-Fi name / BSSID only with location (else ""). */
+    fun netSample(ctx: Context): NetLog.Sample {
+        val n = net(ctx)
+        if (n.type == "wifi") {
+            @Suppress("DEPRECATION")
+            val wi = runCatching { ctx.getSystemService(WifiManager::class.java)?.connectionInfo }.getOrNull()
+            val name = wi?.ssid?.trim('"')?.takeIf { it.isNotBlank() && it != "<unknown ssid>" } ?: ""
+            return NetLog.Sample("wifi", name, WifiZoneLogic.norm(wi?.bssid) ?: "", NetLog.band(wi?.frequency ?: 0), n.rssi, DeviceLogic.wifiBars(n.rssi))
+        }
+        if (n.type == "cell") {
+            val op = runCatching { ctx.getSystemService(TelephonyManager::class.java)?.networkOperatorName }.getOrNull()?.trim() ?: ""
+            val c = cell(ctx)
+            return NetLog.Sample("cell", op, "", c?.first ?: "", c?.second, c?.third)
+        }
+        return NetLog.Sample(n.type)
+    }
 
     private fun net(ctx: Context): DeviceLogic.Net {
         val cm = ctx.getSystemService(ConnectivityManager::class.java)

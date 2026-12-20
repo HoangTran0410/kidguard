@@ -166,7 +166,11 @@ function serve(name) {
         const ses = []; for (let i = 0, t = 27000; t < 58800 && apps.length; i++) { const d = 60 + (i * 397) % 1500; ses.push([i % apps.length, t, t + d]); t += d + 120 + (i * 211) % 900; }
         const y0 = new Date(Date.now() - 864e5).setHours(0, 0, 0, 0), d0 = new Date(day + "T00:00").getTime();   // bat: yesterday's curve moved to that day
         const bat = batLogOf(40, false).filter(q => q[0] >= y0 && q[0] < y0 + 864e5).map(q => [q[0] - y0 + d0, q[1], q[2]]);
-        return json({ day, bat, days: { [day]: (s.events || []).length + (s.log || []).length }, cut: false, ev: (s.events || []).slice().reverse(), lg: (s.log || []).slice().reverse(), use: { p: apps, s: ses } });
+        const hm = x => d0 + x * 36e5, net = [   // kid >= 0.9.106 network stretches [t, e, type, name, bssid, band, lo, avg, bars]
+          [hm(0), hm(7.25), "wifi", "Home_5G", "a4:2b:b0:11:22:33", "5", -71, -58, 3.6], [hm(7.25), hm(7.65), "cell", "Viettel", "", "4G", -112, -98, 2.1],
+          [hm(7.65), hm(11.5), "wifi", "School-WiFi", "c8:3a:35:00:00:01", "2.4", -84, -72, 2.4], [hm(11.5), hm(11.85), "none", "", "", "", null, null, null],
+          [hm(11.85), hm(15.9), "wifi", "School-WiFi", "c8:3a:35:00:00:02", "2.4", -88, -75, 1.9], [hm(16.1), Math.min(hm(23.9), NOW - 6e4), "cell", "Viettel", "", "5G", -105, -92, 2.8]];
+        return json({ day, bat, net, days: { [day]: (s.events || []).length + (s.log || []).length }, cut: false, ev: (s.events || []).slice().reverse(), lg: (s.log || []).slice().reverse(), use: { p: apps, s: ses } });
       }
       if (a === "/stats") {   // kid >= 0.9.85: per-day stats, made up from the date (every 9th day has no data)
         if (name !== "bin") return json({ error: "nf" }, 404);

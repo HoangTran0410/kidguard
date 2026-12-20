@@ -115,7 +115,7 @@ leftMs apps rules location lan relay log`), plus:
   ],
   "net": {"type": "wifi|cell|ethernet|vpn|other|none", "metered": false, "ip": "192.168.1.5",   // 2026-11-10: phone card (tap = details)
           "ssid": "Home", "bssid": "a4:2b:b0:11:22:33", "rssi": -60, "bars": 3, "ghz": 5.0, "mbps": 433,   // Wi-Fi; ssid / bssid (0.9.90, lower case; the page's "Lấy Wi-Fi máy con đang bắt" for a zone) only with location permission + location on, else absent (Android returns 02:00:00:00:00:00: dropped)
-          "carrier": "Viettel",                                             // cell
+          "carrier": "Viettel", "gen": "4G",                                // cell; gen + rssi/bars on cell since 0.9.106 (Android 9+/10+, no permission)
           "hwMac": "aa:bb:…"},                                              // Device Owner only (factory MAC); rssi/bars/mbps left out of the relay WS change hash
   "ts": {"state": "off|installing|on|error", "installed": true, "up": false, "ip": "100.x.y.z", "host": "kid-an", "err": "", "noExpiry": false, "doze": false},  // v0.4: Tailscale (never the key); noExpiry v0.9.6: node key expiry turned off; doze v0.9.24: Tailscale installed but battery-optimised (drops in Doze; AutoGrant whitelists it when the phone has its own adb)
   "ts.why": "",  // NEW 2026-11-13: why Tailscale is not being revived now: "bank" (VPN pause) | "bg-start" (no right to open an app from the background) | "hidden" (app suspended) | "screen-off" | "not-home" (our launcher not in front) | "wait" (10-min gate between opens; command `tailscale` resets it) | "" (nothing / reviving)
@@ -782,6 +782,21 @@ Steps 1-6 are identical on all four paths. `SelfSetup` omits steps 7-8 (`am star
   as fallback per tile: .org is blocked on some ISPs) + an SVG polyline/dots, auto-fit zoom, point list with times, tap a
   dot -> time + accuracy. CSP of HTML pages (phone, parent app proxy, worker) must allow `img-src 'self' data: blob:
   https://tile.openstreetmap.de https://tile.openstreetmap.org`.
+
+## Network history (2026-12-20, kid 0.9.106)
+- Owner: "lịch sử kết nối wifi/3g, chi tiết từng wifi, thời gian, sóng". The Guard tick (`netCheck`, every 10 s while awake) samples the link
+  (`DeviceInfo.netSample`, no new permission) and keeps one open **stretch** per link (`NetLog`): same type + same Wi-Fi name / carrier = same
+  stretch (another BSSID of the same name, 2.4 <-> 5 GHz, 4G <-> 5G stay in it; the latest band is kept, the first BSSID). A change closes the
+  old stretch at the switch time; no sample for > 90 min (phone off, app stopped, long Doze) ends it at its last sample. Stored in HistDb table
+  `net` (db v6) on every change and at most every 5 min otherwise; no cap (storage guard + `histClear` kind `net`; not in a backup file yet).
+- Row = `[t start, e end, type, name, bssid, band, lowest dBm | null, average dBm | null, average bars 0-4 (1 decimal) | null]`; type = state
+  `net.type` (`wifi cell ethernet vpn other none`), name = Wi-Fi name ("" without location permission / location off) or carrier, band =
+  `"2.4" "5" "6"` (GHz) for Wi-Fi, `"2G".."5G"` for mobile ("" = unknown; Android < 10 has no generation, < 9 no mobile signal).
+- Read through the `logday` answer (below): `"net": [rows]` = stretches touching that day, oldest first, at most 1500 (newest kept), the live
+  open stretch merged in (its stored copy can be 5 min old). Not in the state. No `net` = older kid app.
+- State `net` (cell) also has `"gen": "4G"` and `rssi` (dBm) / `bars` from the same reading since 0.9.106 (`gen` left out of the relay WS change hash).
+- Page: the network cell of "Điện thoại của con" -> sheet "Kết nối mạng" -> "Lịch sử kết nối": day picker, 24 h strip (Wi-Fi / mobile / no
+  network coloured, empty = no data), time per network, each stretch (time, length, signal), "no data" rows for gaps > 5 min.
 
 ## SOS and "listen around" (v0.5)
 - **SOS**: the child's KidGuard screen has a red "SOS" button (one confirm). The phone stores `{id, t}` (max 10;
@@ -1522,7 +1537,7 @@ Only volume, brightness, screen timeout and Do Not Disturb; anything else goes t
   newest 600 kept). From Android's usage events, which the phone keeps ~7-10 days: an older day has `s: []`. No usage access = no `use`.
   Plus (2026-12-07) `"trk": [[t, lat, lon, acc(, kmh)], ...]` = that day's location points (oldest first, at most 1500: still evenly thinned, `"trkCut": true`),
   `"tdays": {"yyyy-MM-dd": {"n", "km", "mv"}}` (`mv` = ms on the move, kid 0.9.88: day span minus stops of >= 5 min within 100 m, like the page) (every day with location points, same as `/track?summary=1`) and `"bat": [[t, pct, charging 0/1], ...]`
-  (that day's battery points, at most 400). Missing `trk` = older phone (use state `track` / LAN `/track`). The worker keeps `MAX_LOGDAY` = 160 KB per day (was 100 KB).
+  (that day's battery points, at most 400). Plus (kid 0.9.106) `"net": [rows]` (see "Network history"). Missing `trk` = older phone (use state `track` / LAN `/track`). The worker keeps `MAX_LOGDAY` = 160 KB per day (was 100 KB).
 - Relay, same shape as "Device health": parent `POST /c/<id>/logday {"day"}` asks and gets `{"logday": <last stored copy of that day +
   "at"> | null, "asked": <worker ms>, "seen": ms}`; `GET /c/<id>/logday?day=` only reads. While asked (< 2 min, memory, up to 8 days)
   the sync reply has `"logday": "<day>"` (one day per sync); the phone then `PUT /c/<id>/logday` with the answer above (413 over

@@ -55,10 +55,10 @@ object HistLogic {
     const val DAY_BAT = 400
     const val MAX_EXPORT = 45L shl 20     // relay file channel: 50 MB per file
     /** Every kind that exists (stats, clear, storage guard). `shot` = the photo FILES (wrong-PIN `shots/`, remote `snaps/`): file-backed, no table. */
-    val KINDS = listOf("log", "ev", "trk", "bat", "chat", "file", "use", "shot")
+    val KINDS = listOf("log", "ev", "trk", "bat", "net", "chat", "file", "use", "shot")
     /** What a backup file can hold: rows only. Photo files are NOT in it (a backup of every JPEG would be hundreds of MB). */
     val EXPORT_KINDS = listOf("log", "ev", "trk", "bat", "chat", "file", "use")
-    const val KINDS_ALL = "log,ev,trk,bat,chat,file,use,shot"
+    const val KINDS_ALL = "log,ev,trk,bat,net,chat,file,use,shot"
 
     /** Free space under which the oldest rows go: max(1 GB, 5 % of the partition). */
     fun spaceLimit(total: Long) = maxOf(GB, total / 20)
@@ -99,7 +99,7 @@ object HistLogic {
         mergeDays(files.map { (t, b) -> (Math.floorDiv(t, DAY_MS) * DAY_MS) to b })
 
     // ---- row size estimates (bytes in the file, indexes included): measured with sqlite3 dbstat on 20k rows, 2026-12-07; fixed part per row ----
-    const val ROW_LOG = 32; const val ROW_TRK = 32; const val ROW_BAT = 24
+    const val ROW_LOG = 32; const val ROW_TRK = 32; const val ROW_BAT = 24; const val ROW_NET = 64   // net: estimate (2 longs, 4 short texts, 4 ints + the e index), not measured
     const val ROW_CHAT = 76      // + length(text) + length(att json): 20k rows of 33-char text = 108 B/row (table + 2 indexes)
     const val ROW_FILE = 92      // + length(name + mime + loc): 20k rows = 164 B/row with a 73-char name + mime + content URI
 

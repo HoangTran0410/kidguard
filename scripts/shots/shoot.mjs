@@ -69,6 +69,8 @@ const SHOTS = [
   { name: "today", js: `goTab("home")`, ready: `document.querySelector(".hero")` },
   // battery history sheet (2026-11-22): tap the battery cell of "Kid's phone"
   { name: "bat-day", js: `st.hist = st.hist || { b: {}, oldest: Date.now() - 20 * 864e5 }; goTab("home"); setTimeout(() => { document.querySelector("#pcBat").click(); setTimeout(() => document.querySelector('#batBox [data-dps="bat|-1"]').click(), 300); }, 400)`, ready: `document.querySelector("#batBox #batSvg")`, settle: 600 },
+  // network history (2026-12-20): tap the network cell, today's stretches from logday `net`
+  { name: "net", js: `st.hist = st.hist || { b: {}, oldest: Date.now() - 20 * 864e5 }; goTab("home"); setTimeout(() => document.querySelector("#pcNet").click(), 400)`, ready: `document.querySelector("#netHistBox [role=img]")`, settle: 500 },
   { name: "bat", js: `goTab("home"); setTimeout(() => document.querySelector("#pcBat").click(), 400)`, ready: `document.querySelector("#batSvg")`, settle: 500 },
   // runtime language switch (the other dictionary loads on demand, then the page redraws): must look like the other language's "today"
   { name: "langsw", js: `goTab("home"); window.__sw = lang === "vi" ? "en" : "vi"; setLang(window.__sw)`, ready: `window.__sw && lang === window.__sw && document.documentElement.lang === window.__sw && document.querySelector(".hero")`, settle: 600 },

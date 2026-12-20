@@ -42,7 +42,7 @@ object HistDb {
     private const val CH = "histtrim"
     private const val NOTE = 0x4b480001
 
-    private class Helper(val ctx: Context) : SQLiteOpenHelper(ctx, "kghist.db", null, 5) {
+    private class Helper(val ctx: Context) : SQLiteOpenHelper(ctx, "kghist.db", null, 6) {
         init { setWriteAheadLoggingEnabled(true) }   // readers never wait for the writer; the log is checkpointed by SQLite
         override fun onCreate(d: SQLiteDatabase) {
             // s: 0 = log line (k kind, x message), 1 = event (k kind, x text, z zone id, e event id)
@@ -69,6 +69,9 @@ object HistDb {
             // v5 (2026-12-10, 0.9.95): GPS speed of a track point, km/h, -1 = none (not GPS or no Doppler speed)
             val hasS = d.rawQuery("PRAGMA table_info(trk)", null).use { c -> var f = false; while (c.moveToNext()) if (c.getString(1) == "s") f = true; f }
             if (!hasS) d.execSQL("ALTER TABLE trk ADD COLUMN s INTEGER NOT NULL DEFAULT -1")
+            // v6 (2026-12-20, 0.9.106): network stretches (NetLog): t start, e end, k type, m name, b bssid, g band, lo / sm / q / n signal
+            d.execSQL("CREATE TABLE IF NOT EXISTS net (t INTEGER PRIMARY KEY, e INTEGER NOT NULL, k TEXT NOT NULL, m TEXT NOT NULL, b TEXT NOT NULL, g TEXT NOT NULL, lo INTEGER, sm INTEGER NOT NULL, q INTEGER NOT NULL, n INTEGER NOT NULL)")
+            d.execSQL("CREATE INDEX IF NOT EXISTS net_e ON net(e)")
         }
     }
 
@@ -133,6 +136,28 @@ object HistDb {
     fun addEvent(ctx: Context, t: Long, id: String, kind: String, text: String, zone: String?) = enqueue(ctx) { it.insertWithOnConflict("h", null, row(1, t, kind, text, zone ?: "", id), SQLiteDatabase.CONFLICT_IGNORE) }
     /** A location point that passed [Track.shouldStore]. */
     fun addTrack(ctx: Context, t: Long, lat: Double, lon: Double, acc: Int, spd: Int = -1) = enqueue(ctx) { kmCache = null; it.insertWithOnConflict("trk", null, trkRow(t, lat, lon, acc, spd), SQLiteDatabase.CONFLICT_IGNORE) }
+    /** A network stretch, new or grown ([NetLog] decides when): replaces the row with the same start. */
+    fun putNet(ctx: Context, s: NetLog.Seg) = enqueue(ctx) {
+        it.insertWithOnConflict("net", null, ContentValues().apply {
+            put("t", s.t); put("e", s.e); put("k", s.type); put("m", s.name); put("b", s.bssid); put("g", s.band)
+            if (s.lo != null) put("lo", s.lo) else putNull("lo"); put("sm", s.sum); put("q", s.q); put("n", s.n)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+    private fun netRows(ctx: Context, where: String, args: Array<String>, limit: Int): List<NetLog.Seg> =
+        db(ctx).rawQuery("SELECT t, e, k, m, b, g, lo, sm, q, n FROM net WHERE $where ORDER BY t DESC LIMIT $limit", args).use { c ->
+            val out = ArrayList<NetLog.Seg>()
+            while (c.moveToNext()) out += NetLog.Seg(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5),
+                if (c.isNull(6)) null else c.getInt(6), c.getLong(7), c.getInt(8), c.getInt(9))
+            out
+        }
+    /** The newest stored stretch (Guard picks it up again after a restart), or null. */
+    fun lastNet(ctx: Context): NetLog.Seg? = runCatching { netRows(ctx, "1", emptyArray(), 1).firstOrNull() }.getOrNull()
+    /** Stretches touching [from, to), oldest first, with the Guard's live open one merged in. */
+    fun net(ctx: Context, from: Long, to: Long): JSONArray = runCatching {
+        val rows = netRows(ctx, "e >= ? AND t < ?", arrayOf(from.toString(), to.toString()), NetLog.DAY_MAX)
+        JSONArray(NetLog.merge(rows, Guard.running?.netOpen(), from, to).map { NetLog.json(it) })
+    }.getOrElse { Log.w("KidGuard", "hist net", it); JSONArray() }
+
     /** A battery point ([BatLog] decides when). */
     fun addBat(ctx: Context, t: Long, pct: Int, chg: Int) = enqueue(ctx) { it.insertWithOnConflict("bat", null, batRow(t, pct, chg), SQLiteDatabase.CONFLICT_IGNORE) }
 
@@ -235,7 +260,7 @@ object HistDb {
         val trk = track(ctx, from, to, HistLogic.DAY_TRK * 4).first.let { a -> HistLogic.thin((0 until a.length()).map { a.getJSONArray(it) }, HistLogic.DAY_TRK) to (a.length() > HistLogic.DAY_TRK) }
         return JSONObject().put("day", day).put("days", days).put("cut", cut)
             .put("ev", JSONArray(ev.reversed())).put("lg", JSONArray(lg.reversed())).apply { if (use != null) put("use", use) }
-            .put("trk", JSONArray(trk.first)).put("trkCut", trk.second).put("tdays", trackDays(ctx, tz)).put("bat", bat(ctx, from, to, HistLogic.DAY_BAT))
+            .put("trk", JSONArray(trk.first)).put("trkCut", trk.second).put("tdays", trackDays(ctx, tz)).put("bat", bat(ctx, from, to, HistLogic.DAY_BAT)).put("net", net(ctx, from, to))
     }
 
     /** Relay: the parent asked for [day] (sync reply `"logday"`); PUT it. Throws on HTTP errors. */
@@ -397,7 +422,7 @@ object HistDb {
         d.rawQuery("SELECT s, COUNT(*), IFNULL(SUM($H_BYTES), 0), MIN(t) FROM h GROUP BY s", null).use { c ->
             while (c.moveToNext()) { val k = if (c.getInt(0) == 1) "ev" else "log"; n.put(k, c.getLong(1)); b.put(k, c.getLong(2)); oldest = minOf(oldest, c.getLong(3)) }
         }
-        for ((k, tb, per) in listOf(Triple("trk", "trk", 32), Triple("bat", "bat", 24))) {
+        for ((k, tb, per) in listOf(Triple("trk", "trk", 32), Triple("bat", "bat", 24), Triple("net", "net", HistLogic.ROW_NET))) {
             d.rawQuery("SELECT COUNT(*), IFNULL(MIN(t), 0) FROM $tb", null).use { c ->
                 c.moveToFirst(); n.put(k, c.getLong(0)); b.put(k, c.getLong(0) * per); if (c.getLong(0) > 0) oldest = minOf(oldest, c.getLong(1))
             }
@@ -422,6 +447,7 @@ object HistDb {
         "ev" -> d.delete("h", "s = 1 AND t < ?", arrayOf(cut.toString()))
         "trk" -> d.delete("trk", "t < ?", arrayOf(cut.toString()))
         "bat" -> d.delete("bat", "t < ?", arrayOf(cut.toString()))
+        "net" -> d.delete("net", "t < ?", arrayOf(cut.toString()))
         "chat" -> d.delete("chat", "t < ?", arrayOf(cut.toString()))
         "file" -> HistRows.fileTrim(d, cut)
         "use" -> if (cut == Long.MAX_VALUE) d.delete("use", null, null) else d.delete("use", "d < ?", arrayOf(HistLogic.dayKey(cut, TimeZone.getDefault())))
@@ -459,7 +485,7 @@ object HistDb {
         val d = db(app); val free0 = free; val target = HistLogic.spaceTarget(total); var cutAll = 0L
         for (i in 0 until 400) {
             val days = ArrayList<Pair<Long, Long>>()
-            d.rawQuery("SELECT d, SUM(b) FROM (SELECT t / 86400000 AS d, $H_BYTES AS b FROM h UNION ALL SELECT t / 86400000, ${HistLogic.ROW_TRK} FROM trk UNION ALL SELECT t / 86400000, ${HistLogic.ROW_BAT} FROM bat" +
+            d.rawQuery("SELECT d, SUM(b) FROM (SELECT t / 86400000 AS d, $H_BYTES AS b FROM h UNION ALL SELECT t / 86400000, ${HistLogic.ROW_TRK} FROM trk UNION ALL SELECT t / 86400000, ${HistLogic.ROW_BAT} FROM bat UNION ALL SELECT t / 86400000, ${HistLogic.ROW_NET} FROM net" +
                 " UNION ALL SELECT t / 86400000, $BYTES_CHAT FROM chat UNION ALL SELECT t / 86400000, $BYTES_FILE FROM file) GROUP BY d ORDER BY d", null)
                 .use { c -> while (c.moveToNext()) days += c.getLong(0) * HistLogic.DAY_MS to c.getLong(1) }
             val cut = HistLogic.trimCut(HistLogic.mergeDays(days, HistRows.shotDays(app)), target - free, System.currentTimeMillis())
@@ -473,7 +499,7 @@ object HistDb {
         if (cutAll == 0L) return
         val mb = ((free - free0).coerceAtLeast(0) shr 20).toInt()
         var oldest = cutAll
-        d.rawQuery("SELECT MIN(t) FROM (SELECT MIN(t) AS t FROM h UNION ALL SELECT MIN(t) FROM trk UNION ALL SELECT MIN(t) FROM bat UNION ALL SELECT MIN(t) FROM chat UNION ALL SELECT MIN(t) FROM file)", null).use { if (it.moveToFirst() && !it.isNull(0)) oldest = it.getLong(0) }
+        d.rawQuery("SELECT MIN(t) FROM (SELECT MIN(t) AS t FROM h UNION ALL SELECT MIN(t) FROM trk UNION ALL SELECT MIN(t) FROM bat UNION ALL SELECT MIN(t) FROM net UNION ALL SELECT MIN(t) FROM chat UNION ALL SELECT MIN(t) FROM file)", null).use { if (it.moveToFirst() && !it.isNull(0)) oldest = it.getLong(0) }
         val from = HistLogic.dayKey(oldest, TimeZone.getDefault())
         val st = Store.of(app); val now = System.currentTimeMillis()
         st.histTrim = JSONObject().put("t", now).put("mb", mb).put("from", from).toString()

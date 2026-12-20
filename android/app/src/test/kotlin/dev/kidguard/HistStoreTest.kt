@@ -152,8 +152,8 @@ class HistStoreTest {
     }
 
     @Test fun newKindsAreStatsAndClearKindsButShotsAreNotInABackup() {
-        assertEquals(listOf("log", "ev", "trk", "bat", "chat", "file", "use", "shot"), HistLogic.KINDS)
-        assertEquals(HistLogic.KINDS - "shot", HistLogic.EXPORT_KINDS)
+        assertEquals(listOf("log", "ev", "trk", "bat", "net", "chat", "file", "use", "shot"), HistLogic.KINDS)
+        assertEquals(HistLogic.KINDS - "shot" - "net", HistLogic.EXPORT_KINDS)   // net (0.9.106): stats + clear only, not in a backup yet
         assertEquals(listOf("chat", "shot"), HistLogic.kinds("shot,chat"))
         assertEquals(listOf("chat"), HistLogic.kinds("shot,chat", HistLogic.EXPORT_KINDS))   // a backup never asks for photo files
         assertEquals(emptyList<String>(), HistLogic.kinds("shot", HistLogic.EXPORT_KINDS))
