@@ -48,7 +48,9 @@ function netSheet() {
   // Tailscale: its address whenever the phone has one (basic mode: set up by hand, state stays "off" but ip is found);
   // else say why in words (was the bare JS value "false", owner 2026-11-17)
   const T = st.ts || {}, ts = T.ip ? esc(T.ip) : `<span class="mute" style="font-weight:400">${t(T.installed ? "net.tsOff" : "net.tsNone")}</span>`;
-  sheet(`<div class="dp" role="dialog" aria-modal="true" aria-labelledby="askT">${sheetHead(n.type === "cell" ? "signal" : "wifi", t("net.h"))}
+  // two tabs (owner 2026-12-21 "để tab history riêng, chung column sheet dài quá"): Bây giờ | Lịch sử; history loads only when picked
+  const tabs = `<div class="seg" role="tablist" style="margin:4px 0 8px">${[["now", "gauge", "net.tNow"], ["hist", "history", "net.tHist"]].map(([id, i, l], x) => `<button type="button" role="tab" data-nt="${id}" aria-selected="${!x}">${ic(i)}<span>${t(l)}</span></button>`).join("")}</div>`;
+  sheet(`<div class="dp" role="dialog" aria-modal="true" aria-labelledby="askT">${sheetHead(n.type === "cell" ? "signal" : "wifi", t("net.h"))}${tabs}<div id="netNowBox">
     ${kv(t("dv.net"), esc(tc("dv.n.", n.type, n.type)) + (n.metered && n.type !== "none" ? ` <span class="mute" style="font-weight:400">· ${t("dv.metered")}</span>` : ""))}
     ${n.type === "wifi" ? kv(t("net.ssid"), n.ssid ? esc(n.ssid) : `<span class="mute" style="font-weight:400">${t("net.noSsid")}</span>`) : ""}
     ${kv(t("net.carrier"), n.carrier && esc(n.carrier))}
@@ -56,8 +58,15 @@ function netSheet() {
     ${kv(t("net.band"), n.ghz ? n.ghz + " GHz" : n.gen)}${kv(t("net.speed"), n.mbps && n.mbps + " Mbps")}
     ${kv(t("net.ip"), n.ip && esc(n.ip))}${st.ts ? kv(t("net.ts"), ts) : ""}
     ${kv(t("net.mac"), n.hwMac && esc(n.hwMac))}${n.hwMac && n.type === "wifi" ? `<p class="mute">${t("net.macNote")}</p>` : ""}
-    ${kv(t("net.seen"), ago(lastSeen()))}
-    <h3 style="margin:16px 0 4px">${ic("history")} ${t("nlg.h")}</h3><div id="netHistBox"></div></div>`, pop => netSheet.hist(pop.querySelector("#netHistBox")));
+    ${kv(t("net.seen"), ago(lastSeen()))}</div><div id="netHistBox" hidden></div></div>`, pop => {
+    const now = pop.querySelector("#netNowBox"), hist = pop.querySelector("#netHistBox"); let built = false;
+    pop.querySelectorAll("[data-nt]").forEach(b => b.onclick = () => {
+      const h = b.dataset.nt === "hist";
+      pop.querySelectorAll("[data-nt]").forEach(x => x.setAttribute("aria-selected", x === b));
+      now.hidden = h; hist.hidden = !h;
+      if (h && !built) { built = true; netSheet.hist(hist); }
+    });
+  });
 }
 // Network history (owner 2026-12-20 "lịch sử kết nối wifi/3g, từng wifi, thời gian, sóng"): logday `net` = stretches
 // [t, e, type, name, bssid, band, lowest dBm, avg dBm, avg bars] from the phone's kghist.db (kid 0.9.106; absent = older app).
