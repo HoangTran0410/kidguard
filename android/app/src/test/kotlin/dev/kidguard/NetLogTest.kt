@@ -44,6 +44,27 @@ class NetLogTest {
         assertEquals(5 * M, r.open.t)
     }
 
+    @Test fun calendarDaysAndPerNetworkSplitAtMidnight() {   // owner 2026-12-21: calendar numbers + one network's own stats
+        val tz = java.util.TimeZone.getTimeZone("UTC"); val H = 60 * M; val D = 24 * H
+        val rows = listOf(
+            NetLog.Seg(22 * H, D + 2 * H, "wifi", "Home", "aa", "5", -70, -120, 6, 2),         // 22:00 -> 02:00 next day
+            NetLog.Seg(D + 2 * H, D + 3 * H, "cell", "Viettel", "", "4G", -100, -100, 2, 1),
+            NetLog.Seg(D + 3 * H, D + 4 * H, "none", "", "", ""),
+            NetLog.Seg(D + 4 * H, D + 5 * H, "wifi", "Home", "bb", "2.4", -80, -80, 2, 1),
+            NetLog.Seg(D + 5 * H, D + 6 * H, "wifi", "School", "", "", null, 0, 0, 0))
+        val d = NetLog.days(rows, tz, 10 * D)
+        assertEquals("[7200000,0,0,1,0]", d.getJSONArray("1970-01-01").toString())
+        assertEquals("[14400000,3600000,3600000,2,1]", d.getJSONArray("1970-01-02").toString())   // Home + School, Viettel
+        val n = NetLog.nets(rows, tz, 10 * D)
+        assertEquals(3, n.length())                                                   // "none" left out
+        val home = n.getJSONObject(0)
+        assertEquals("Home", home.getString("m")); assertEquals(5 * H, home.getLong("ms")); assertEquals(2, home.getInt("n")); assertEquals(2, home.getInt("d"))
+        assertEquals(-80, home.getInt("lo")); assertEquals(-67L, home.getLong("avg")); assertEquals(2.7, home.getDouble("bars"), 0.001)
+        assertEquals("[\"aa\",\"bb\"]", home.getJSONArray("b").toString()); assertEquals("[\"5\",\"2.4\"]", home.getJSONArray("g").toString())
+        assertEquals(3 * H, home.getJSONObject("h").getLong("1970-01-02"))
+        assertEquals(JSONObject.NULL, n.getJSONObject(2).get("avg"))                  // School: no signal samples
+    }
+
     @Test fun mergeReplacesTheStoredOpenCopy() {
         val a = NetLog.Seg(0, 5 * M, "wifi", "Home", "", "5")
         val b = NetLog.Seg(5 * M, 6 * M, "cell", "", "", "")

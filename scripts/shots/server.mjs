@@ -170,7 +170,15 @@ function serve(name) {
           [hm(0), hm(7.25), "wifi", "Home_5G", "a4:2b:b0:11:22:33", "5", -71, -58, 3.6], [hm(7.25), hm(7.65), "cell", "Viettel", "", "4G", -112, -98, 2.1],
           [hm(7.65), hm(11.5), "wifi", "School-WiFi", "c8:3a:35:00:00:01", "2.4", -84, -72, 2.4], [hm(11.5), hm(11.85), "none", "", "", "", null, null, null],
           [hm(11.85), hm(15.9), "wifi", "School-WiFi", "c8:3a:35:00:00:02", "2.4", -88, -75, 1.9], [hm(16.1), Math.min(hm(23.9), NOW - 6e4), "cell", "Viettel", "", "5G", -105, -92, 2.8]];
-        return json({ day, bat, net, days: { [day]: (s.events || []).length + (s.log || []).length }, cut: false, ev: (s.events || []).slice().reverse(), lg: (s.log || []).slice().reverse(), use: { p: apps, s: ses } });
+        const dk = t => { const x = new Date(t); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); };
+        const ndays = {}, hS = {}, hH = {}, hV = {};   // kid >= 0.9.107: calendar numbers + per-network totals, 20 made-up days
+        for (let i = 0; i < 20; i++) { const k = dk(NOW - i * U.d), wk = i % 7 >= 5; if (i % 9 === 8) continue;
+          const w = (wk ? 15 : 11) * 36e5 + (i * 7919 % 9) * 6e5, c = (wk ? 1 : 2) * 36e5 + (i % 4) * 9e5; ndays[k] = [w, c, (i % 3) * 6e5, wk ? 1 : 2, 1];
+          hH[k] = wk ? w : w - 8 * 36e5; if (!wk) hS[k] = 8 * 36e5; hV[k] = c; }
+        const nets = [{ k: "wifi", m: "Home_5G", ms: 160 * 36e5, n: 41, d: 18, f: NOW - 19 * U.d, l: NOW - 9 * 36e5, lo: -79, avg: -58, bars: 3.5, b: ["a4:2b:b0:11:22:33"], g: ["5", "2.4"], h: hH },
+          { k: "wifi", m: "School-WiFi", ms: 96 * 36e5, n: 27, d: 12, f: NOW - 18 * U.d, l: NOW - 25 * U.m, lo: -90, avg: -74, bars: 2.1, b: ["c8:3a:35:00:00:01", "c8:3a:35:00:00:02", "c8:3a:35:00:00:03"], g: ["2.4"], h: hS },
+          { k: "cell", m: "Viettel", ms: 34 * 36e5, n: 63, d: 18, f: NOW - 19 * U.d, l: NOW, lo: -116, avg: -96, bars: 2.4, b: [], g: ["4G", "5G"], h: hV }];
+        return json({ day, bat, net, ndays, nets, days: { [day]: (s.events || []).length + (s.log || []).length }, cut: false, ev: (s.events || []).slice().reverse(), lg: (s.log || []).slice().reverse(), use: { p: apps, s: ses } });
       }
       if (a === "/stats") {   // kid >= 0.9.85: per-day stats, made up from the date (every 9th day has no data)
         if (name !== "bin") return json({ error: "nf" }, 404);

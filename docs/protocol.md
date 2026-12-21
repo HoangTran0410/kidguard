@@ -794,6 +794,12 @@ Steps 1-6 are identical on all four paths. `SelfSetup` omits steps 7-8 (`am star
   `"2.4" "5" "6"` (GHz) for Wi-Fi, `"2G".."5G"` for mobile ("" = unknown; Android < 10 has no generation, < 9 no mobile signal).
 - Read through the `logday` answer (below): `"net": [rows]` = stretches touching that day, oldest first, at most 1500 (newest kept), the live
   open stretch merged in (its stored copy can be 5 min old). Not in the state. No `net` = older kid app.
+- Kid 0.9.107 adds two whole-history fields to every logday answer (one scan of the `net` table, `NetLog.days` / `NetLog.nets`):
+  `"ndays": {"yyyy-MM-dd": [Wi-Fi ms, mobile ms, no-network ms, Wi-Fi networks, mobile networks]}` (every day with a stretch; split at local
+  midnight; the open stretch counts up to now) and `"nets": [{"k": type, "m": name, "ms", "n": stretches, "d": days, "f": first start, "l": last end,
+  "lo", "avg", "bars" (null = no signal), "b": [BSSIDs <= 8], "g": [bands], "h": {"yyyy-MM-dd": ms, last 30 days, only the top 20}}]` (most time
+  first, <= 40, "no network" left out). Page: day picker numbers (Số mạng / Wi-Fi / Di động, month total = sum or average a day), and a tap on a
+  network opens its own view (that day + all saved history + 30-day bars). Absent = kid 0.9.106: no calendar numbers, the view shows that day only.
 - State `net` (cell) also has `"gen": "4G"` and `rssi` (dBm) / `bars` from the same reading since 0.9.106 (`gen` left out of the relay WS change hash).
 - Page: the network cell of "Điện thoại của con" -> sheet "Kết nối mạng" -> "Lịch sử kết nối": day picker, 24 h strip (Wi-Fi / mobile / no
   network coloured, empty = no data), time per network, each stretch (time, length, signal), "no data" rows for gaps > 5 min.

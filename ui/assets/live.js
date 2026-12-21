@@ -65,23 +65,41 @@ function netSheet() {
 netSheet.hist = function (box) {
   const k = cur, today = dkey(Date.now()), cache = {};
   const oldest = st.hist && st.hist.oldest > 0 ? dkey(st.hist.oldest) : today;
-  let day = today, busy = "", err = "";
+  let day = today, busy = "", err = "", sel = "", sum = null;   // sel = "type|name" of the network opened; sum = {nd, nets} (kid 0.9.107)
   const icn = ty => ty === "wifi" ? "wifi" : ty === "cell" ? "signal" : ty === "none" ? "wifi-off" : "globe";
   const tone = ty => ty === "wifi" ? "var(--accent)" : ty === "cell" ? "var(--warn)" : ty === "none" ? "var(--bad)" : "var(--mute)";
-  const nameOf = r => r[3] ? esc(r[3]) : r[2] === "wifi" ? t("nlg.noName") : esc(tc("dv.n.", r[2], r[2]));
-  const band = r => !r[5] ? "" : r[2] === "wifi" ? r[5] + " GHz" : r[5];
+  const nm = (ty, m) => m ? esc(m) : ty === "wifi" ? t("nlg.noName") : esc(tc("dv.n.", ty, ty));
+  const nameOf = r => nm(r[2], r[3]);
+  const bandOf = (ty, g) => !g ? "" : ty === "wifi" ? g + " GHz" : g;
+  const band = r => bandOf(r[2], r[5]);
+  const hr = n => n >= 36e5 ? (n / 36e5).toFixed(n < 36e6 ? 1 : 0).replace(/\.0$/, "") + "h" : Math.round(n / 6e4) + "'";
+  const q = b => t(b >= 3 ? "nlg.q3" : b >= 2 ? "nlg.q2" : "nlg.q1");
+  const kv = (a, v) => v === undefined || v === null || v === "" ? "" : `<div class="dvkv"><span>${a}</span><b>${v}</b></div>`;
   const load = async d => {
     const alive = () => cur === k && day === d && box.isConnected;
     if (fxRelay(k)) {
       let j = await call(k, "/logday", "POST", { day: d }); const asked = +j.asked || 0, fresh = x => x && (!asked || +x.at >= asked);
       for (let i = 0; !fresh(j.logday) && i < 25 && alive(); i++) { await new Promise(r => setTimeout(r, 3000)); j = await call(k, "/logday?day=" + d).catch(() => ({})); }
       if (!fresh(j.logday)) throw errOf("timeout", t("dv.old"));
-      return j.logday.net;
+      return j.logday;
     }
-    return (await call(k, "/logday?day=" + d)).net;
+    return call(k, "/logday?day=" + d);
   };
+  // calendar numbers from logday `ndays` {day: [wifi ms, mobile ms, none ms, wifi nets, mobile nets]}
+  const mets = () => {
+    const nd = sum && sum.nd; if (!nd) return undefined;
+    const pick = f => Object.fromEntries(Object.entries(nd).map(([d, a]) => [d, f(a)]));
+    return [{ id: "nn", icon: "hash", lbl: "nlg.mN", v: pick(a => (+a[3] || 0) + (+a[4] || 0)), cell: n => n ? String(n) : "", tot: (s, c) => c ? t("nlg.avgN", (s / c).toLocaleString(lang, { maximumFractionDigits: 1 })) : "—" },
+      { id: "nw", icon: "wifi", lbl: "dv.n.wifi", v: pick(a => +a[0] || 0), cell: n => n >= 6e4 ? hr(n) : "", tot: fmt },
+      { id: "nc", icon: "signal", lbl: "nlg.mC", v: pick(a => +a[1] || 0), cell: n => n >= 6e4 ? hr(n) : "", tot: fmt }];
+  };
+  const row = (i, main, sub, extra, key) => `<${key ? `button type="button" data-nk="${esc(key)}"` : "div"} class="row" style="width:100%;text-align:start;align-items:flex-start;gap:10px;padding:6px 0;border:0;border-top:1px solid var(--line);border-radius:0;background:none;color:inherit;font:inherit;min-height:44px">${i}<div class="sp" style="min-width:0"><b style="overflow-wrap:anywhere">${main}</b><div class="mute" style="font-size:13px">${sub}</div>${extra || ""}</div>${key ? `<span class="mute" style="flex:none;align-self:center">${ic("chevron-right")}</span>` : ""}</${key ? "button" : "div"}>`;
+  const dot = ty => `<span style="color:${tone(ty)};flex:none">${ic(icn(ty))}</span>`;
+  const sig = (avg, lo, bars) => avg == null ? "" : t("nlg.sig", q(bars), bars, avg, lo);
+  const sigV = (avg, lo, bars) => avg == null ? "" : t("nlg.sigV", q(bars), bars, avg, lo);   // inside a "Sóng" row: no second "Sóng"
+  const when = x => new Date(x).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" });
   const body = () => {
-    const pick = `<div style="margin:4px 0 8px">${dayBtn("net", { sel: day, min: oldest < today ? oldest : today, max: today, nav: true, onPick: d => { day = d; draw(); } })}</div>`;
+    const pick = `<div style="margin:4px 0 8px">${dayBtn("net", { sel: day, min: oldest < today ? oldest : today, max: today, nav: true, metrics: mets(), onPick: d => { day = d; draw(); } })}</div>`;
     const L = cache[day];
     if (busy === day && !L) return pick + `<p class="mute">${t("seen.wait")}</p>`;
     if (err && !L) return pick + `<p class="mute">${ic("triangle-alert")} ${esc(err)}</p>`;
@@ -89,40 +107,74 @@ netSheet.hist = function (box) {
     if (!L) return pick;
     const d0 = new Date(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10)).getTime(), d1 = new Date(d0).setDate(new Date(d0).getDate() + 1);
     const end = Math.min(d1, Date.now()), R = L.filter(r => Array.isArray(r) && r.length >= 9 && r[1] >= d0 && r[0] < d1).sort((a, b) => a[0] - b[0]);
-    if (!R.length) return pick + `<p class="mute">${t("nlg.none")}</p><p class="mute" style="font-size:12px">${ic("info")} ${t("nlg.note")}</p>`;
     const cl = r => [Math.max(r[0], d0), Math.min(r[1], end)], last = R[R.length - 1];
-    const live = day === today && Date.now() - last[1] < 15 * 60000;   // the open stretch: still on it
+    const live = !!last && day === today && Date.now() - last[1] < 15 * 60000;   // the open stretch: still on it
     const span = r => { const [a, b] = cl(r); return Math.max(0, (r === last && live ? end : b) - a); };
+    const kOf = r => r[2] + "|" + r[3];
+    const stretch = r => { const [a, b] = cl(r), s = sig(r[7], r[6], r[8]);
+      return row(dot(r[2]), nameOf(r) + (band(r) ? ` <span class="mute" style="font-weight:400">· ${band(r)}</span>` : ""),
+        `${r[0] < d0 ? "‹ " : ""}${hhmm(a)} – ${r === last && live ? t("nlg.now") : hhmm(b)} · ${fmt(span(r))}`, s && `<div class="mute" style="font-size:12px">${s}</div>`, r[2] === "none" ? "" : kOf(r)); };
+    if (sel) {   // one network: that day + everything stored (logday `nets`)
+      const [ty, m] = [sel.slice(0, sel.indexOf("|")), sel.slice(sel.indexOf("|") + 1)];
+      const mine = R.filter(r => kOf(r) === sel), A = (sum && sum.nets || []).find(x => x.k === ty && x.m === m);
+      const ms = mine.reduce((s, r) => s + span(r), 0), sg = mine.filter(r => r[7] != null);
+      const w = sg.reduce((s, r) => s + Math.max(1, span(r)), 0);
+      const dAvg = w ? Math.round(sg.reduce((s, r) => s + r[7] * Math.max(1, span(r)), 0) / w) : null, dBars = w ? Math.round(sg.reduce((s, r) => s + r[8] * Math.max(1, span(r)), 0) / w * 10) / 10 : null;
+      const dLo = sg.length ? Math.min(...sg.map(r => r[6])) : null;
+      let bars = "";
+      if (A && A.h) {   // last 30 days, one bar per day
+        const days = []; for (let i = 29; i >= 0; i--) days.push(dkey(Date.now() - i * 864e5));
+        const mx = Math.max(1, ...days.map(x => +A.h[x] || 0));
+        bars = `<p style="margin:12px 0 4px"><b>${t("nlg.d30")}</b></p><div role="img" aria-label="${esc(t("nlg.d30"))}" style="display:flex;align-items:flex-end;gap:2px;height:64px">${days.map(x => { const v = +A.h[x] || 0;
+          return `<i title="${esc(dm(x) + " · " + fmt(v))}" style="flex:1;height:${v ? Math.max(4, v / mx * 100) : 2}%;background:${v ? tone(ty) : "var(--line)"};border-radius:2px 2px 0 0;${x === day ? "outline:2px solid var(--fg);" : ""}"></i>`; }).join("")}</div>
+          <div class="row mute" style="font-size:11px;justify-content:space-between"><span>${esc(dm(days[0]))}</span><span>${t("today")}</span></div>`;
+      }
+      return `<button type="button" class="pill" data-nback style="margin:4px 0 8px">${ic("chevron-left")} ${t("nlg.h")}</button>
+        <div class="row" style="gap:10px;margin:4px 0">${dot(ty)}<b style="font-size:17px;overflow-wrap:anywhere">${nm(ty, m)}</b><span class="mute">${esc(tc("dv.n.", ty, ty))}</span></div>
+        <p style="margin:12px 0 2px"><b>${esc(dayLabel(day))}</b></p>
+        ${mine.length ? kv(t("nlg.time"), fmt(ms)) + kv(t("nlg.count"), mine.length) + kv(t("net.signal"), sigV(dAvg, dLo, dBars)) : `<p class="mute">${t("nlg.notDay")}</p>`}
+        ${A ? `<p style="margin:16px 0 2px"><b>${t("nlg.all")}</b></p>
+          ${kv(t("nlg.time"), fmt(A.ms))}${kv(t("nlg.count"), A.n)}${kv(t("nlg.days"), A.d)}${kv(t("nlg.first"), when(A.f))}${kv(t("nlg.last"), when(A.l))}
+          ${kv(t("net.signal"), sigV(A.avg, A.lo, A.bars))}${kv(t("net.band"), (A.g || []).map(g => bandOf(ty, g)).join(", "))}
+          ${A.b && A.b.length ? kv(t("nlg.ap", A.b.length), `<span style="font:12px ui-monospace,monospace;font-weight:400">${A.b.map(esc).join("<br>")}</span>`) : ""}${bars}`
+          : `<p class="mute" style="font-size:12px">${ic("info")} ${t("nlg.allOld")}</p>`}
+        ${mine.length ? `<p style="margin:12px 0 2px"><b>${t("nlg.list")}</b></p>${mine.slice().reverse().map(stretch).join("")}` : ""}`;
+    }
+    if (!R.length) return pick + `<p class="mute">${t("nlg.none")}</p><p class="mute" style="font-size:12px">${ic("info")} ${t("nlg.note")}</p>`;
     // 24 h strip: one coloured block per stretch, empty = no data
     const W = d1 - d0, strip = R.map(r => { const [a] = cl(r), w = span(r); return w > 0 ? `<i style="position:absolute;top:0;bottom:0;left:${((a - d0) / W * 100).toFixed(2)}%;width:${Math.max(.3, w / W * 100).toFixed(2)}%;background:${tone(r[2])}"></i>` : ""; }).join("");
-    const by = {}; R.forEach(r => { const key = r[2] + "|" + r[3]; (by[key] = by[key] || { r, ms: 0, n: 0 }).ms += span(r); by[key].n++; });
+    const by = {}; R.forEach(r => { const key = kOf(r); (by[key] = by[key] || { r, ms: 0, n: 0 }).ms += span(r); by[key].n++; });
     const tot = Object.values(by).sort((a, b) => b.ms - a.ms);
-    const sig = r => r[7] == null ? "" : `<div class="mute" style="font-size:12px">${t("nlg.sig", t(r[8] >= 3 ? "nlg.q3" : r[8] >= 2 ? "nlg.q2" : "nlg.q1"), r[8], r[7], r[6])}</div>`;
-    const row = (i, main, sub, extra) => `<div class="row" style="align-items:flex-start;gap:10px;padding:6px 0;border-top:1px solid var(--line)">${i}<div class="sp" style="min-width:0"><b style="overflow-wrap:anywhere">${main}</b><div class="mute" style="font-size:13px">${sub}</div>${extra || ""}</div></div>`;
-    const dot = ty => `<span style="color:${tone(ty)};flex:none">${ic(icn(ty))}</span>`;
+    const tt = ty => R.filter(r => r[2] === ty).reduce((s, r) => s + span(r), 0), nW = new Set(R.filter(r => r[2] === "wifi").map(r => r[3])).size, nC = new Set(R.filter(r => r[2] === "cell").map(r => r[3])).size;
     let list = "", prevE = 0;
     for (const r of R.slice().reverse()) {
       if (prevE && prevE - r[1] > 5 * 60000) list += row(`<span class="mute" style="flex:none">${ic("circle-dashed")}</span>`, `<span class="mute" style="font-weight:400">${t("nlg.gap")}</span>`, `${hhmm(r[1])} – ${hhmm(prevE)}`);
-      const [a, b] = cl(r), open = r === last && live;
-      list += row(dot(r[2]), nameOf(r) + (band(r) ? ` <span class="mute" style="font-weight:400">· ${band(r)}</span>` : ""),
-        `${r[0] < d0 ? "‹ " : ""}${hhmm(a)} – ${open ? t("nlg.now") : hhmm(b)} · ${fmt(span(r))}`, sig(r));
-      prevE = r[0];
+      list += stretch(r); prevE = r[0];
     }
     return `${pick}<div role="img" aria-label="${esc(t("nlg.bar"))}" style="position:relative;height:14px;border-radius:7px;overflow:hidden;background:var(--line);margin:4px 0 2px">${strip}</div>
       <div class="row mute" style="font-size:11px;justify-content:space-between"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div>
-      <p style="margin:10px 0 2px"><b>${t("nlg.by")}</b></p>${tot.map(x => row(dot(x.r[2]), nameOf(x.r), `${fmt(x.ms)} · ${t("nlg.times", x.n)}`)).join("")}
+      ${kv(ic("wifi") + " " + t("dv.n.wifi"), fmt(tt("wifi")) + ` <span class="mute" style="font-weight:400">· ${t("nlg.nets", nW)}</span>`)}
+      ${kv(ic("signal") + " " + t("dv.n.cell"), fmt(tt("cell")) + ` <span class="mute" style="font-weight:400">· ${t("nlg.nets", nC)}</span>`)}
+      ${tt("none") ? kv(ic("wifi-off") + " " + t("dv.n.none"), fmt(tt("none"))) : ""}
+      <p style="margin:10px 0 2px"><b>${t("nlg.by")}</b></p>${tot.map(x => row(dot(x.r[2]), nameOf(x.r), `${fmt(x.ms)} · ${t("nlg.times", x.n)}`, "", x.r[2] === "none" ? "" : kOf(x.r))).join("")}
       <p style="margin:12px 0 2px"><b>${t("nlg.list")}</b></p>${list}
-      <p class="mute" style="font-size:12px">${ic("info")} ${t("nlg.note")}</p>`;
+      <p class="mute" style="font-size:12px">${ic("info")} ${t("nlg.tap")} ${t("nlg.note")}</p>`;
   };
   const draw = () => {
     if (!box.isConnected) return;
     if (!(day in cache) && busy !== day) {
       busy = day; err = ""; const d = day;
-      load(d).then(a => { cache[d] = Array.isArray(a) ? a : null; }).catch(e => { if (day === d) err = e.message || String(e.raw || e); })
+      load(d).then(j => { cache[d] = j && Array.isArray(j.net) ? j.net : null; if (j && j.ndays) sum = { nd: j.ndays, nets: Array.isArray(j.nets) ? j.nets : [] }; })
+        .catch(e => { if (day === d) err = e.message || String(e.raw || e); })
         .finally(() => { if (busy === d) busy = ""; if (day === d) draw(); });
     }
     box.innerHTML = body(); dpBind(box);
   };
+  box.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest("[data-nk],[data-nback]"); if (!b) return;
+    sel = b.hasAttribute("data-nback") ? "" : b.dataset.nk; draw();
+    box.scrollIntoView({ block: "start" });   // the detail starts at the top of the history part
+  });
   draw();
 };
 document.addEventListener("click", e => { if (e.target.closest && e.target.closest("#pcNet")) netSheet(); });

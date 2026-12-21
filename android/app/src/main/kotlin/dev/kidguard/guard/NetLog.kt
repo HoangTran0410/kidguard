@@ -58,11 +58,77 @@ object NetLog {
         .put(if (s.n > 0) Math.round(s.q * 10.0 / s.n) / 10.0 else JSONObject.NULL)
 
     /** The day's stretches oldest first, with the live open one replacing its stored (older) copy; at most [DAY_MAX] (the newest kept). */
-    fun merge(rows: List<Seg>, open: Seg?, from: Long, to: Long): List<Seg> {
+    fun merge(rows: List<Seg>, open: Seg?, from: Long, to: Long, max: Int = DAY_MAX): List<Seg> {
         val m = LinkedHashMap<Long, Seg>(); rows.forEach { m[it.t] = it }
         if (open != null && open.e >= from && open.t < to) m[open.t] = open
-        return m.values.sortedBy { it.t }.takeLast(DAY_MAX)
+        return m.values.sortedBy { it.t }.takeLast(max)
     }
+
+    /** Splits [a, b) at local midnights: (day key, ms) pieces. */
+    private fun pieces(a: Long, b: Long, tz: java.util.TimeZone): List<Pair<String, Long>> {
+        val out = ArrayList<Pair<String, Long>>(); var s = a; var guard = 0
+        while (s < b && guard++ < 400) {
+            val c = java.util.Calendar.getInstance(tz).apply { timeInMillis = s; set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0); add(java.util.Calendar.DAY_OF_MONTH, 1) }
+            val e = minOf(b, c.timeInMillis); out += HistLogic.dayKey(s, tz) to (e - s); s = e
+        }
+        return out
+    }
+
+    /**
+     * Calendar numbers (kid 0.9.107, logday `ndays`): `{"yyyy-MM-dd": [Wi-Fi ms, mobile ms, no-network ms, Wi-Fi networks, mobile networks]}`
+     * for every day with a stretch. [rows] oldest first, the live open one already merged ([merge]); an open stretch counts up to [now].
+     */
+    fun days(rows: List<Seg>, tz: java.util.TimeZone, now: Long): JSONObject {
+        val ms = HashMap<String, LongArray>(); val nets = HashMap<String, Pair<HashSet<String>, HashSet<String>>>()
+        val last = rows.lastOrNull()
+        for (r in rows) {
+            val end = if (r === last && now - r.e in 0..GAP_MS) maxOf(r.e, now) else r.e
+            for ((d, m) in pieces(r.t, end, tz)) {
+                val a = ms.getOrPut(d) { LongArray(3) }
+                when (r.type) { "wifi" -> a[0] += m; "cell" -> a[1] += m; "none" -> a[2] += m }
+                val n = nets.getOrPut(d) { HashSet<String>() to HashSet() }
+                if (r.type == "wifi") n.first += r.name else if (r.type == "cell") n.second += r.name
+            }
+            if (r.t == end) { val d = HistLogic.dayKey(r.t, tz); ms.getOrPut(d) { LongArray(3) }; nets.getOrPut(d) { HashSet<String>() to HashSet() }.let { if (r.type == "wifi") it.first += r.name else if (r.type == "cell") it.second += r.name } }
+        }
+        val o = JSONObject()
+        for (d in ms.keys.sorted()) { val a = ms[d]!!; val n = nets[d]!!; o.put(d, JSONArray().put(a[0]).put(a[1]).put(a[2]).put(n.first.size).put(n.second.size)) }
+        return o
+    }
+
+    /**
+     * One entry per network over all stored stretches (kid 0.9.107, logday `nets`), most time first, at most [NETS_MAX]:
+     * `{"k": type, "m": name, "ms", "n": stretches, "d": days seen, "f": first start, "l": last end, "lo", "avg", "bars" (null = no signal),
+     * "b": [BSSIDs, <= 8], "g": [bands], "h": {"yyyy-MM-dd": ms} for the last [H_DAYS] days, only for the first [H_NETS]}`. "No network" stretches are left out.
+     */
+    fun nets(rows: List<Seg>, tz: java.util.TimeZone, now: Long): JSONArray {
+        class A(val k: String, val m: String) { var ms = 0L; var n = 0; val d = HashSet<String>(); var f = Long.MAX_VALUE; var l = 0L; var lo: Int? = null; var sum = 0L; var q = 0L; var c = 0L
+            val b = LinkedHashSet<String>(); val g = LinkedHashSet<String>(); val h = HashMap<String, Long>() }
+        val from = now - H_DAYS * 86_400_000L; val by = LinkedHashMap<String, A>(); val last = rows.lastOrNull()
+        for (r in rows) {
+            if (r.type == "none") continue
+            val a = by.getOrPut(r.type + "|" + r.name) { A(r.type, r.name) }
+            val end = if (r === last && now - r.e in 0..GAP_MS) maxOf(r.e, now) else r.e
+            a.n++; a.f = minOf(a.f, r.t); a.l = maxOf(a.l, end)
+            if (r.n > 0) { a.lo = minOf(a.lo ?: r.lo ?: 0, r.lo ?: 0); a.sum += r.sum; a.q += r.q; a.c += r.n }
+            if (r.bssid.isNotEmpty() && a.b.size < 8) a.b += r.bssid
+            if (r.band.isNotEmpty()) a.g += r.band
+            a.d += HistLogic.dayKey(r.t, tz)
+            for ((d, m) in pieces(r.t, end, tz)) { a.ms += m; a.d += d; if (end > from) a.h[d] = (a.h[d] ?: 0L) + m }
+        }
+        val out = JSONArray()
+        for ((i, a) in by.values.sortedByDescending { it.ms }.take(NETS_MAX).withIndex()) {
+            val hk = if (i < H_NETS) a.h.keys.filter { it >= HistLogic.dayKey(from, tz) }.sorted() else emptyList()   // logday stays well under the worker's 160 KB
+            out.put(JSONObject().put("k", a.k).put("m", a.m).put("ms", a.ms).put("n", a.n).put("d", a.d.size).put("f", a.f).put("l", a.l)
+                .put("lo", if (a.c > 0) a.lo else JSONObject.NULL).put("avg", if (a.c > 0) Math.round(a.sum.toDouble() / a.c) else JSONObject.NULL)
+                .put("bars", if (a.c > 0) Math.round(a.q * 10.0 / a.c) / 10.0 else JSONObject.NULL)
+                .put("b", JSONArray(a.b.toList())).put("g", JSONArray(a.g.toList())).put("h", JSONObject().apply { hk.forEach { put(it, a.h[it]) } }))
+        }
+        return out
+    }
+    const val NETS_MAX = 40
+    const val H_DAYS = 30
+    const val H_NETS = 20
 
     /** Wi-Fi band of a frequency in MHz ("" = unknown). */
     fun band(mhz: Int): String = when { mhz <= 0 -> ""; mhz >= 5925 -> "6"; mhz >= 4900 -> "5"; else -> "2.4" }

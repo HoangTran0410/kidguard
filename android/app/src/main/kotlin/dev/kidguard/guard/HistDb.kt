@@ -157,6 +157,12 @@ object HistDb {
         val rows = netRows(ctx, "e >= ? AND t < ?", arrayOf(from.toString(), to.toString()), NetLog.DAY_MAX)
         JSONArray(NetLog.merge(rows, Guard.running?.netOpen(), from, to).map { NetLog.json(it) })
     }.getOrElse { Log.w("KidGuard", "hist net", it); JSONArray() }
+    /** Calendar + per-network numbers over every stored stretch (logday `ndays` / `nets`, kid 0.9.107): one scan of the small `net` table. */
+    fun netSum(ctx: Context, tz: TimeZone, now: Long): Pair<JSONObject, JSONArray>? = runCatching {
+        val rows = netRows(ctx, "1", emptyArray(), 200_000)
+        val all = NetLog.merge(rows, Guard.running?.netOpen(), Long.MIN_VALUE, Long.MAX_VALUE, Int.MAX_VALUE)
+        NetLog.days(all, tz, now) to NetLog.nets(all, tz, now)
+    }.getOrElse { Log.w("KidGuard", "hist netSum", it); null }
 
     /** A battery point ([BatLog] decides when). */
     fun addBat(ctx: Context, t: Long, pct: Int, chg: Int) = enqueue(ctx) { it.insertWithOnConflict("bat", null, batRow(t, pct, chg), SQLiteDatabase.CONFLICT_IGNORE) }
@@ -261,6 +267,7 @@ object HistDb {
         return JSONObject().put("day", day).put("days", days).put("cut", cut)
             .put("ev", JSONArray(ev.reversed())).put("lg", JSONArray(lg.reversed())).apply { if (use != null) put("use", use) }
             .put("trk", JSONArray(trk.first)).put("trkCut", trk.second).put("tdays", trackDays(ctx, tz)).put("bat", bat(ctx, from, to, HistLogic.DAY_BAT)).put("net", net(ctx, from, to))
+            .apply { netSum(ctx, tz, now)?.let { (nd, ns) -> put("ndays", nd).put("nets", ns) } }
     }
 
     /** Relay: the parent asked for [day] (sync reply `"logday"`); PUT it. Throws on HTTP errors. */

@@ -36,15 +36,15 @@ function dpDraw() {
   const p2 = x => String(x).padStart(2, "0"), today = dkey(Date.now());
   const off = (new Date(dpM.y, dpM.m, 1).getDay() + 6) % 7, n = new Date(dpM.y, dpM.m + 1, 0).getDate(), cells = Array(off).fill("<span></span>");
   const ms = c.metrics || [], M = ms.find(x => x.id === dayBtn.m[dpOpen]) || ms[0];
-  let sum = 0;
+  let sum = 0, nDays = 0;   // nDays = days with a value (a metric whose month total is an average)
   for (let d = 1; d <= n; d++) { const k = `${dpM.y}-${p2(dpM.m + 1)}-${p2(d)}`;
-    const mv = M ? +M.v[k] || 0 : 0; sum += mv;
+    const mv = M ? +M.v[k] || 0 : 0; sum += mv; if (mv > 0) nDays++;
     const lb = M ? (mv > 0 ? M.cell(mv) : "") : c.labels && c.labels[k] || "";
     const n = c.counts ? +c.counts[k] || 0 : -1, cnt = n >= 0 ? `<small class="dpn${n ? "" : " mute"}">${n || "·"}</small>` : lb ? `<small class="dpn">${esc(lb)}</small>` : "";
     cells.push(dpOk(c, k) ? `<button type="button" class="${n === 0 ? "" : "pri"}${k === c.sel ? " sel" : ""}" data-k="${k}" aria-label="${esc(new Date(dpM.y, dpM.m, d).toLocaleDateString(lang, { dateStyle: "long" }) + (n >= 0 ? " · " + n : lb ? " · " + lb : ""))}">${d}${cnt}</button>` : `<span class="mute" aria-disabled="true">${d}</span>`); }
   const mt = new Date(dpM.y, dpM.m, 1).toLocaleDateString(lang, { month: "long", year: "numeric" });
   pop.innerHTML = `<div class="dp"><div class="row"><button id="dpP" aria-label="${esc(t("dp.prev"))}">${ic("chevron-left")}</button><b class="sp" style="text-align:center">${esc(mt.charAt(0).toUpperCase() + mt.slice(1))}</b><button id="dpN" aria-label="${esc(t("dp.next"))}">${ic("chevron-right")}</button></div>
-    ${M ? `<div class="mute" style="text-align:center;margin-top:2px">${esc(t("dp.tot"))}: <b>${sum > 0 ? esc(M.tot(sum)) : "—"}</b></div>` : ""}${M && M.note ? `<div class="mute" style="text-align:center;font-size:13px">${ic("info")} ${esc(M.note)}</div>` : ""}
+    ${M ? `<div class="mute" style="text-align:center;margin-top:2px">${esc(t("dp.tot"))}: <b>${sum > 0 ? esc(M.tot(sum, nDays)) : "—"}</b></div>` : ""}${M && M.note ? `<div class="mute" style="text-align:center;font-size:13px">${ic("info")} ${esc(M.note)}</div>` : ""}
     ${ms.length > 1 ? `<div class="seg" role="tablist" style="margin:10px 0 0">${ms.map(x => `<button type="button" role="tab" data-dpm="${esc(x.id)}" aria-selected="${x === M}">${ic(x.icon)} ${esc(t(x.lbl))}</button>`).join("")}</div>` : ""}
     <div class="dpg">${t("wd").map(x => `<span class="mute">${x}</span>`).join("")}${cells.join("")}</div>
     <div class="row" style="margin-top:10px"><button id="dpT" class="sp">${ic("calendar")} ${t("today")}</button><button id="dpX">${ic("x")} ${t("close")}</button></div></div>`;
