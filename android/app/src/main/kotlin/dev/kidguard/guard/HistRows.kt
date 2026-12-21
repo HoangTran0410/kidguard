@@ -31,6 +31,14 @@ object HistRows {
         .apply { c.getString(5).takeIf { it.isNotEmpty() }?.let { runCatching { put("att", JSONObject(it)) } } }
     const val CHAT_COLS = "t, id, f, w, x, a"
 
+    /**
+     * WHERE + args of a newest-first page (`before` 0 = from the newest). rawQuery binds every arg as TEXT and SQLite ranks TEXT above any
+     * number, so the old `? <= 0 OR t < ?` was always false: chat thread and files list read back EMPTY from 0.9.84 to 0.9.107
+     * (INCIDENT 2026-12-21, owner: "con bấm trả lời không thấy tin bố mẹ"). Never compare a bound arg with a number literal.
+     */
+    fun page(before: Long, n: Int): Pair<String, Array<String>> =
+        if (before <= 0) "" to arrayOf((n + 1).toString()) else " WHERE t < CAST(? AS INTEGER)" to arrayOf(before.toString(), (n + 1).toString())
+
     /** [e] = [ChatLogic.entry]; false = the id is already there. */
     fun chatAdd(d: SQLiteDatabase, e: JSONObject): Boolean = d.insertWithOnConflict("chat", null, chatCv(e), SQLiteDatabase.CONFLICT_IGNORE) != -1L
 
@@ -40,7 +48,8 @@ object HistRows {
     /** `{chat: [oldest first], more}`: messages with `t < before` (0 = from the newest), the newest [n] of them (what "older messages" asks). */
     fun chatPage(d: SQLiteDatabase, before: Long, n: Int): JSONObject {
         val l = ArrayList<JSONObject>(n); var more = false
-        d.rawQuery("SELECT $CHAT_COLS FROM chat WHERE ? <= 0 OR t < ? ORDER BY t DESC, rowid DESC LIMIT ?", arrayOf(before.toString(), before.toString(), (n + 1).toString())).use { c ->
+        val (w, a) = page(before, n)
+        d.rawQuery("SELECT $CHAT_COLS FROM chat$w ORDER BY t DESC, rowid DESC LIMIT ?", a).use { c ->
             while (c.moveToNext()) { if (l.size >= n) { more = true; break }; l += chatJson(c) }
         }
         l.reverse()
@@ -85,7 +94,8 @@ object HistRows {
     /** Newest first; [before] = `at` of the oldest one already shown (0 = from the newest); at most [n] (+ `more`). */
     fun filePage(d: SQLiteDatabase, before: Long, n: Int): Pair<List<FilesLogic.Entry>, Boolean> {
         val l = ArrayList<FilesLogic.Entry>(n); var more = false
-        d.rawQuery("SELECT $FILE_COLS FROM file WHERE ? <= 0 OR t < ? ORDER BY t DESC LIMIT ?", arrayOf(before.toString(), before.toString(), (n + 1).toString())).use { c ->
+        val (w, a) = page(before, n)
+        d.rawQuery("SELECT $FILE_COLS FROM file$w ORDER BY t DESC LIMIT ?", a).use { c ->
             while (c.moveToNext()) { if (l.size >= n) { more = true; break }; l += fileEntry(c) }
         }
         return l to more

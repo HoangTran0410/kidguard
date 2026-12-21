@@ -4,6 +4,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class ChatLogicTest {
@@ -103,5 +105,13 @@ class ChatLogicTest {
         assertEquals("hello", gone.getJSONObject(0).getString("text"))   // text stays
         assertSame(a, ChatLogic.markGone(a, "ffffffffffffffff"))
         assertSame(gone, ChatLogic.markGone(gone, fid))
+    }
+
+    @Test fun pageQueryNeverComparesABoundArgWithANumber() {   // INCIDENT 2026-12-21: `? <= 0` with a TEXT-bound arg was always false -> empty thread
+        val (w0, a0) = HistRows.page(0, 30)
+        assertEquals("", w0); assertArrayEquals(arrayOf("31"), a0)                      // newest page: no WHERE at all
+        val (w1, a1) = HistRows.page(1797862669420, 30)
+        assertEquals(" WHERE t < CAST(? AS INTEGER)", w1); assertArrayEquals(arrayOf("1797862669420", "31"), a1)
+        assertFalse(Regex("""\?\s*(<|>|=)""").containsMatchIn(w1.replace("CAST(? AS INTEGER)", "")))
     }
 }

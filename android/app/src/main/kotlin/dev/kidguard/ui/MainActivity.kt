@@ -1215,11 +1215,11 @@ class MessageActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { weight = 1f } }
         card.addView(scroll)
         card.addView(ui.button(getString(R.string.msg_read), R.drawable.li_thumbs_up, true) {
-            runCatching { getSystemService(NotificationManager::class.java).cancel(NID) }; finish() }.apply {
+            runCatching { getSystemService(NotificationManager::class.java).cancel(NID) }; if (!intent.getBooleanExtra("lost", false)) Store.of(this).chatMarkRead(); finish() }.apply {
             background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.argb(60, 255, 255, 255)), ui.shape(ui.primary, 27), null) })
         if (!intent.getBooleanExtra("lost", false)) card.addView(ui.button(getString(R.string.chat_reply), R.drawable.li_mail, false) {
             runCatching { getSystemService(NotificationManager::class.java).cancel(NID) }
-            runCatching { startActivity(Intent(this, ChatActivity::class.java)) }; finish() }.apply { (layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(-1, -2)).let { it.topMargin = ui.dp(10); layoutParams = it } })
+            Store.of(this).chatMarkRead(); runCatching { startActivity(Intent(this, ChatActivity::class.java)) }; finish() }.apply { (layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(-1, -2)).let { it.topMargin = ui.dp(10); layoutParams = it } })
         if (intent.getBooleanExtra("lost", false)) card.addView(ui.button(getString(R.string.lost_parent_off), R.drawable.li_users, false) {
             runCatching { startActivity(Intent(this, MainActivity::class.java).putExtra(EXTRA_ADMIN, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)) }; finish() })
         root.addView(card)

@@ -1020,7 +1020,9 @@ class Store private constructor(private val app: Context) {
     @Synchronized fun clearChat() { if (HistDb.exists(app)) runCatching { HistRows.chatClear(HistDb.raw(app)) }; p.edit().remove("chat").remove("chatLastP").remove("chatReadAt").apply() }
     /** Unread dot of the kid launcher: time of the newest parent message vs the last time ChatActivity was open (two cached prefs, no thread parse). */
     @get:Synchronized val chatUnread: Boolean get() = ChatLogic.unread(p.getLong("chatLastP", 0L), p.getLong("chatReadAt", 0L))
-    @Synchronized fun chatMarkRead() { if (chatUnread) p.edit().putLong("chatReadAt", System.currentTimeMillis()).apply() }
+    /** The child saw the parents' messages (chat screen open, or "read" / "reply" on the pop-up): state `chatRead` tells the page (owner 2026-12-21). */
+    fun chatMarkRead() { val ch = synchronized(this) { chatUnread.also { if (it) p.edit().putLong("chatReadAt", System.currentTimeMillis()).apply() } }; if (ch) runCatching { Guard.running?.kick() } }
+    @get:Synchronized val chatReadAt: Long get() = p.getLong("chatReadAt", 0L)
     /** Cheap change key for the launcher's render key. */
     @get:Synchronized val chatKey: String get() = "${p.getLong("chatLastP", 0L)}/${p.getLong("chatReadAt", 0L)}"
     /** The newest [n] messages, oldest first (state `chat` = 30, the kid screen's window). */
