@@ -61,8 +61,11 @@ const GC_MS = 30 * 86400e3;   // a phone not seen for 30 days: everything of thi
 //  window for a parent standing next to the phone; adbShell = a shell command running a day later is surprising; unlockEnd = ends a
 //  temporary pause "now"; fixPerms = opens Settings screens on the kid's phone, confusing if the kid is using it hours later; adbAsk = same, a notification asking for it.
 // Everything else (setting devOn devOff bgLimit bgRestore rescan clearCache support ...) is harmless late: normal 24 h.
-const SHORT = ["fu", "sh", "uu", "np", "sp", "cp", "cc", "cf", "cd", "sl", "su", "sd", "sn", "lk", "lc", "ms", "rg", "wk", "rs", "ls", "rb", "cl", "ps", "pr", "pc", "op", "ab", "ue", "fp", "so", "ti", "hz", "hq", "ar", "ag", "ax", "aw"];
+const SHORT = ["fu", "sh", "uu", "np", "sp", "cp", "cc", "cf", "cd", "sl", "su", "sd", "sn", "lk", "lc", "ms", "rg", "wk", "rs", "ls", "rb", "cl", "ps", "pr", "pc", "op", "ab", "ue", "fp", "so", "ti", "hz", "hq", "ar", "ag", "ax", "aw", "oa"];
 let SHORT_TTL = 10 * 60e3;   // env.SHORT_TTL_MS overrides (tests only)
+// opens an app on the child's screen: even 10 min late it would pop up out of nowhere, so 1 min
+const NOW = ["oa"], NOW_TTL = 60e3;
+const ttlOf = (type) => NOW.includes(type) ? Math.min(NOW_TTL, SHORT_TTL) : SHORT.includes(type) ? SHORT_TTL : 86400e3;
 // secrets a parent typed into a command (PIN, new PIN, Authenticator secret, bot token): handed out once, then not kept in the queue copy
 const SECRET_KEYS = ["pin", "new", "secret", "token"];
 const hasSecret = (c) => SECRET_KEYS.some(k => k in c);
@@ -70,13 +73,13 @@ const noSecret = (c) => { const o = { ...c }; for (const k of SECRET_KEYS) delet
 // first binds per client network per day (see Gate): a phone binds once in its life, so a family stays far below it
 const BIND_PER_DAY = 30, UNUSED_MS = 7 * 86400e3;
 // still wanted? (24 h overall; "now" commands 10 min; a destructive one only shortly after it was first handed to the phone)
-const live = (c, now) => now - (c.at || 0) < (SHORT.includes(c.type) ? SHORT_TTL : 86400e3) && !(c.sent && now - c.sent > ONCE_WINDOW);
+const live = (c, now) => now - (c.at || 0) < ttlOf(c.type) && !(c.sent && now - c.sent > ONCE_WINDOW);
 /** Receipts for commands dropped unrun (TTL / ONCE window): newest last, at most EXPIRED_N, shown to the parent as state `expired`. */
 const EXPIRED_N = 10;
 const expiredOf = (list, dropped, now) => [...(list || []), ...dropped.map(c => ({ id: c.id, type: c.type, res: "expired", at: now }))].slice(-EXPIRED_N);
-const CMDS = ["ai", "ao", "rd", "uu", "sp", "cp", "cc", "cf", "cd", "sl", "su", "sd", "sn", "lk", "lc", "ms", "rg", "op", "ua", "up", "rl", "an", "rb", "to", "sa", "cl", "ud", "ts", "wk", "rs", "ls", "d0", "d1", "st", "fu", "fd", "sh", "np", "gs", "gc", "gu", "go", "ps", "pr", "pc", "sx", "sy", "ab", "hc", "ap", "be", "ue", "ca", "re", "bl", "br", "fp", "so", "ti", "hz", "hq", "ar", "ag", "ax", "nt", "aw"];
+const CMDS = ["ai", "ao", "rd", "uu", "sp", "cp", "cc", "cf", "cd", "sl", "su", "sd", "sn", "lk", "lc", "ms", "rg", "op", "ua", "up", "rl", "an", "rb", "to", "sa", "cl", "ud", "ts", "wk", "rs", "ls", "d0", "d1", "st", "fu", "fd", "sh", "np", "gs", "gc", "gu", "go", "ps", "pr", "pc", "sx", "sy", "ab", "hc", "ap", "be", "ue", "ca", "re", "bl", "br", "fp", "so", "ti", "hz", "hq", "ar", "ag", "ax", "nt", "aw", "oa"];
 // idempotent commands a newer copy may replace when the queue is full: type -> target field that must match too (null = the type alone)
-const REPLACE = { lk: null, lc: null, rg: null, wk: null, rs: null, ls: null, d1: null, d0: null, st: "key", ca: null, re: null, fp: null, ti: null, op: null, ue: null, be: null, np: null, sp: null, cp: null, sl: null, cc: null, fu: "file" };
+const REPLACE = { lk: null, lc: null, rg: null, wk: null, rs: null, ls: null, d1: null, d0: null, st: "key", ca: null, re: null, fp: null, ti: null, op: null, ue: null, oa: null, be: null, np: null, sp: null, cp: null, sl: null, cc: null, fu: "file" };
 // AI token (docs/protocol.md "AI token"): the phone sends sha256 of it in every sync (`ai`); a request with it gets role "ai".
 // Same lists as K/guard/AiScope.kt: commands it may queue, rule keys it can never change (the stored value stays).
 const AI_CMDS = ["lk", "lc", "ms", "rg", "rs", "sa", "an"];
@@ -899,7 +902,7 @@ export class Kid {
       cut = (await this.s.get("aiHash")) || ((await this.s.get("aiCut")) || {}).h || "";   // a cut still waiting keeps its hash
       await this.s.delete("aiHash"); this.aiSeen = undefined;
     }
-    if ((type === "ar" || type === "ag") && !/^[A-Za-z0-9._]{1,200}$/.test(String(body.pkg || ""))) return json({ error: "bad pkg" }, 400);
+    if ((type === "ar" || type === "ag" || type === "oa") && !/^[A-Za-z0-9._]{1,200}$/.test(String(body.pkg || ""))) return json({ error: "bad pkg" }, 400);
     if (type === "ax" && !/^[0-9a-f]{16}$/.test(String(body.file || ""))) return json({ error: "bad command" }, 400);
     if (type === "cl" && !/^[A-Za-z0-9._]{1,200}$/.test(String(body.pkg || ""))) return json({ error: "bad pkg" }, 400);
     if (type === "sn" && !(/^[0-9a-f]{16}$/.test(String(body.fid || "")) && ["front", "back"].includes(body.cam) && ["off", "on", "auto"].includes(body.flash) && ["small", "medium"].includes(body.size) && Number.isInteger(body.delay) && body.delay >= 0 && body.delay <= 5)) return json({ error: "bad command" }, 400);

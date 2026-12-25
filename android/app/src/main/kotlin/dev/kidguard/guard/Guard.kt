@@ -530,7 +530,8 @@ class Guard : Service() {
         if (now - piAt > 3_600_000L) { piCache = HashMap(); piAt = now }
         piCache[pkg]?.let { return it }
         val i = runCatching { packageManager.getPackageInfo(pkg, 0) }.getOrNull() ?: return null
-        return arrayOf<Any>(i.firstInstallTime, i.lastUpdateTime, (i.versionName ?: "").take(30)).also { piCache[pkg] = it }
+        return arrayOf<Any>(i.firstInstallTime, i.lastUpdateTime, (i.versionName ?: "").take(30),
+            appOff(pkg) || packageManager.getLaunchIntentForPackage(pkg) != null).also { piCache[pkg] = it }
     }
     /** Switched off on the phone (Settings > Apps > Disable, or pm disable-user) by someone else: not cached, it changes by hand. */
     private fun appOff(pkg: String) = runCatching { packageManager.getApplicationEnabledSetting(pkg) }.getOrNull()
@@ -674,7 +675,7 @@ class Guard : Service() {
         val never = Policy.neverHide(this, prot)
         apps.entries.sortedByDescending { use.ms[it.key] ?: 0 }.forEach { (p, label) ->
             list.put(JSONObject().put("pkg", p).put("label", label.take(40)).put("ms", use.ms[p] ?: 0).put("mb", sizeMb(p, now) ?: JSONObject.NULL)
-                .also { o -> cacheMb(p, now).takeIf { it > 0 }?.let { o.put("cache", it) }; if (!Debloat.canClear(p, packageName, never)) o.put("noClear", true) ; pkgInfo(p, now)?.let { i -> o.put("inst", i[0]).put("upd", i[1]); if ((i[2] as String).isNotEmpty()) o.put("ver", i[2]) } }
+                .also { o -> cacheMb(p, now).takeIf { it > 0 }?.let { o.put("cache", it) }; if (!Debloat.canClear(p, packageName, never)) o.put("noClear", true) ; pkgInfo(p, now)?.let { i -> o.put("inst", i[0]).put("upd", i[1]); if ((i[2] as String).isNotEmpty()) o.put("ver", i[2]); if (i[3] == false) o.put("noOpen", true) } }
                 .put("blocked", want[p] ?: JSONObject.NULL).put("suspended", p in susp).put("protected", p in prot).put("new", p in newApps)
                 .also { o -> if (p !in r.hidden && appOff(p)) o.put("off", true) }
                 .also { o -> Health.appFields(p, store, o) })
@@ -1001,6 +1002,7 @@ class Guard : Service() {
         "tsInstall" -> Ts.openInstall(this)
         "appRemove" -> AppInst.remove(this, c.optString("pkg"))
         "appGet" -> AppInst.get(this, AppInstLogic.pkgOf(c.optString("pkg")) ?: "")
+        "appOpen" -> AppInst.open(this, c.optString("pkg"))
         "apkInstall" -> AppInst.install(this, c.optString("file"))
         "bankEnd" -> bankEnd()
         "adbShell" -> { SelfAdb.invalidate(); AutoGrant.soon(); Shell.run(this, c.optString("cmd")) }

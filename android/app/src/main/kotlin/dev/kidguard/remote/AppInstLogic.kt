@@ -20,6 +20,18 @@ object AppInstLogic {
         else -> null
     }
 
+    /** `appOpen`: null = may start, else the short answer. [stopped] = the rules stop it right now (blocked, limit, bedtime, pause...). */
+    fun openRefusal(pkg: String, installed: Boolean, hidden: Boolean, enabled: Boolean, stopped: Boolean, hasScreen: Boolean, bgStart: Boolean): String? = when {
+        !Debloat.validPkg(pkg) -> "bad pkg"
+        hidden -> "hidden"
+        !installed -> "not installed"
+        !enabled -> "off"
+        stopped -> "blocked"
+        !hasScreen -> "no screen"
+        !bgStart -> "no bg start"
+        else -> null
+    }
+
     /** A zip starts with "PK\u0003\u0004". */
     fun isZip(head: ByteArray) = head.size >= 4 && head[0] == 0x50.toByte() && head[1] == 0x4b.toByte() && head[2] == 3.toByte() && head[3] == 4.toByte()
 

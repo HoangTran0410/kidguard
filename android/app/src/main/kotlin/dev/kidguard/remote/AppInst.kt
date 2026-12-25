@@ -3,6 +3,7 @@ package dev.kidguard
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.KeyguardManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -12,6 +13,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.os.UserManager
 import android.util.Log
 import java.io.File
@@ -19,7 +21,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Parent installs / removes apps on the kid's phone: commands `appRemove {pkg}`, `appGet {pkg}`, `apkInstall {file}`.
+ * Parent installs / removes apps on the kid's phone: commands `appRemove {pkg}`, `appGet {pkg}`, `apkInstall {file}`; opens one: `appOpen {pkg}`.
  * Way, best first: Device Owner (PackageInstaller, silent) -> basic mode with a working self-shell (`pm`, silent) ->
  * the system dialog (the child taps OK; the command answers "ok" when the dialog is up). Rules: [AppInstLogic].
  */
@@ -103,6 +105,33 @@ object AppInst {
             .getOrElse { bgStart(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(AppInstLogic.playWeb(pkg)))) }
         if (r == "ok") Store.of(ctx).log(R.string.log_app_get, pkg)
         return r
+    }
+
+    // ---------------- appOpen ----------------
+    /**
+     * Opens [pkg] on the child's screen, screen turned on first. Never goes around the rules: an app that is blocked or out of
+     * time answers "blocked". Blocks up to ~4 s (HTTP / relay thread). "locked" = started, but behind the screen lock.
+     */
+    fun open(ctx: Context, pkg: String): String {
+        if (Flavor.HOME) return "unsupported"
+        val s = Store.of(ctx); val pm = ctx.packageManager
+        val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
+        val launch = runCatching { pm.getLaunchIntentForPackage(pkg) }.getOrNull()
+        val stopped = pkg in s.rules.blocked || Guard.snap?.want?.containsKey(pkg) == true || pkg in Acc.blocked ||
+            runCatching { pm.isPackageSuspended(pkg) }.getOrDefault(false)
+        AppInstLogic.openRefusal(pkg, info != null, pkg in s.rules.hidden, info?.enabled == true, stopped, launch != null, AccPause.canReopen(ctx))?.let { return it }
+        val km = ctx.getSystemService(KeyguardManager::class.java)
+        val on = ctx.getSystemService(PowerManager::class.java)?.isInteractive == true
+        if (!on || km?.isKeyguardLocked == true) {
+            if (Wake.now(ctx) != "ok") return "screen off"
+            // a lock without PIN is dropped by WakeActivity: wait for it, or the app would start behind it
+            var n = 20
+            while (n-- > 0 && km?.isKeyguardLocked == true && !km.isKeyguardSecure) Thread.sleep(100)
+        }
+        val r = bgStart(ctx, launch!!)
+        if (r != "ok") return r
+        s.log(R.string.log_app_open, runCatching { info!!.loadLabel(pm).toString() }.getOrDefault(pkg))
+        return if (km?.isKeyguardLocked == true) "locked" else "ok"
     }
 
     // ---------------- apkInstall ----------------

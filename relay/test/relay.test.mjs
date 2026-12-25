@@ -482,8 +482,10 @@ const Q=async(p,o,m="POST")=>{for(let i=0;;i++){const r=await fetch(`${B}/c/${id
 await Q("sync",{state:{rules:{rev:1}}});
 ck("selfOpen whitelisted",(await (await Q("cmd",{type:"so",on:true,pin:"1234",id:"so1"})).json()).result=="queued");
 ck("unlockEnd whitelisted",(await (await Q("cmd",{type:"ue",id:"ue1"})).json()).result=="queued");
+ck("appOpen whitelisted",(await (await Q("cmd",{type:"oa",pkg:"com.example.game",id:"oa1"})).json()).result=="queued");
+ck("appOpen: bad pkg 400",(await Q("cmd",{type:"oa",pkg:"x; reboot",id:"oa2"})).status==400);
 await Q("cmd",{type:"rg",id:"rg1"});
-let a=await (await Q("sync",{acks:["ue1"]})).json();   // ring handed out but not acked
+let a=await (await Q("sync",{acks:["ue1","oa1"]})).json();   // ring handed out but not acked
 {let sr;for(let i=0;;i++){sr=await fetch(`${B}/c/${ide}/state`,{headers:{"x-kg-token":Te}});if((sr.status!=429&&sr.status!=503)||i>=20)break;await new Promise(z=>setTimeout(z,600));}   // rate limit / DO start: retry like Q
 const ex=(await sr.json()).expired;
 ck("fresh state has no expired"+(Array.isArray(ex)&&!ex.length?"":" got "+JSON.stringify(ex)+" sync "+JSON.stringify(a).slice(0,300)),Array.isArray(ex)&&!ex.length);}

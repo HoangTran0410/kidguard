@@ -21,6 +21,18 @@ class AppInstLogicTest {
         assertEquals("protected", AppInstLogic.installRefusal("com.android.vending", self, emptySet()))
         assertEquals("not an apk", AppInstLogic.installRefusal(null, self, emptySet()))
     }
+    @Test fun openRefusals() {
+        fun r(pkg: String = "com.example.game", inst: Boolean = true, hid: Boolean = false, en: Boolean = true, stop: Boolean = false, scr: Boolean = true, bg: Boolean = true) =
+            AppInstLogic.openRefusal(pkg, inst, hid, en, stop, scr, bg)
+        assertNull(r())
+        assertEquals("bad pkg", r(pkg = "x; reboot"))
+        assertEquals("not installed", r(inst = false, en = false, scr = false))
+        assertEquals("hidden", r(hid = true, inst = false, en = false, scr = false))   // hidden by the parents, not "off" / "not installed"
+        assertEquals("off", r(en = false, scr = false))
+        assertEquals("blocked", r(stop = true))   // the command never goes around a block or a limit
+        assertEquals("no screen", r(scr = false))
+        assertEquals("no bg start", r(bg = false))
+    }
     @Test fun zipAndSize() {
         assertTrue(AppInstLogic.isZip(byteArrayOf(0x50, 0x4b, 3, 4, 0)))
         assertFalse(AppInstLogic.isZip(byteArrayOf(1, 2, 3, 4)))
