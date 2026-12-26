@@ -719,7 +719,7 @@ L.vi = {
   "sh.cant": "Cần adb trên máy (Android 11+, đã ghép \"adb trên máy\", có quyền ghi cài đặt, máy đang dùng Wi-Fi). Hoặc mở cổng adb 5555 (một lần khi có Wi-Fi, hay adb tcpip 5555 qua cáp): khi đó chạy được cả trên 3G/4G.",
   "sh.p": "Mỗi lệnh chạy với quyền adb shell trên máy con và cần mã PIN. Kết quả hiện ở đây sau vài giây (qua relay có thể lâu hơn). Lệnh chạy quá 25 giây thì dừng.",
   "sh.run": "Chạy", "sh.busy": "Đang chạy…", "sh.ask": "Chạy lệnh này trên máy con?\n\n$ {0}", "sh.sent": "Đã gửi lệnh",
-  "sh.clear": "Xoá lịch sử", "sh.cleared": "Đã xoá", "sh.empty": "(không có kết quả)", "sh.errX": "Lỗi: {0}",
+  "sh.copy": "Chép", "sh.copyHand": "Chọn hết rồi chép đoạn này:", "sh.clear": "Xoá lịch sử", "sh.cleared": "Đã xoá", "sh.empty": "(không có kết quả)", "sh.errX": "Lỗi: {0}",
   "sh.err.adb": "Không chạy được (adb không phản hồi hoặc quá 25 giây)", "sh.err.wifi": "Máy con không có Wi-Fi: chưa bật được Gỡ lỗi không dây. Muốn chạy lệnh qua 4G: mở cổng 5555 khi có Wi-Fi (hoặc adb tcpip 5555 qua cáp)",
   "sh.err.wss": "Thiếu quyền ghi cài đặt bảo mật", "sh.err.blocked": "Gỡ lỗi đang bị chặn (luật \"Chặn gỡ lỗi\")", "sh.err.key": "Chưa ghép adb trên máy", "sh.err.sdk": "Cần Android 11 trở lên",
   "sh.tcp": "Mở cổng adb 5555 (cắm máy tính không cần dây)", "sh.tcpOn": "cổng 5555 mở",

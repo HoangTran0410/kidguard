@@ -718,7 +718,7 @@ L.en = {
   "sh.cant": "Needs on-phone adb (Android 11+, \"adb on phone\" paired, secure-settings permission, phone on Wi-Fi). Or open adb port 5555 (once on Wi-Fi, or adb tcpip 5555 over a cable): then it also works on mobile data.",
   "sh.p": "Each command runs as adb shell on your kid's phone and needs the PIN. The output shows here after a few seconds (longer over the relay). Commands stop after 25 seconds.",
   "sh.run": "Run", "sh.busy": "Running…", "sh.ask": "Run this command on your kid's phone?\n\n$ {0}", "sh.sent": "Command sent",
-  "sh.clear": "Clear history", "sh.cleared": "Cleared", "sh.empty": "(no output)", "sh.errX": "Error: {0}",
+  "sh.copy": "Copy", "sh.copyHand": "Select all and copy this text:", "sh.clear": "Clear history", "sh.cleared": "Cleared", "sh.empty": "(no output)", "sh.errX": "Error: {0}",
   "sh.err.adb": "Couldn't run it (adb didn't answer or took over 25 seconds)", "sh.err.wifi": "The kid's phone isn't on Wi-Fi: Wireless debugging can't start. To run commands on mobile data, open port 5555 while on Wi-Fi (or adb tcpip 5555 over a cable)",
   "sh.err.wss": "Missing the secure-settings permission", "sh.err.blocked": "Debugging is blocked (rule \"Block debugging\")", "sh.err.key": "On-phone adb isn't paired yet", "sh.err.sdk": "Needs Android 11 or newer",
   "sh.tcp": "Open adb port 5555 (connect a computer without a cable)", "sh.tcpOn": "port 5555 open",

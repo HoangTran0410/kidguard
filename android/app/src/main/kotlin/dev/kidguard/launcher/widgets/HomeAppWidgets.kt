@@ -10,11 +10,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Process
+import android.util.AttributeSet
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -77,6 +79,16 @@ internal class KgHostView(ctx: Context) : AppWidgetHostView(ctx) {
     override fun setPadding(left: Int, top: Int, right: Int, bottom: Int) {
         val e = if (selfPads) 0 else edge
         super.setPadding(e, e, e, e)
+    }
+
+    // Android 12 / 12L only: AppWidgetHostView.applyRemoteViews no longer sets mRemoteContext before inflating (11 and 13+ do), so
+    // the root view's layout params are read with OUR resources. A widget whose root takes its size from a style of its own
+    // app (Google search) then has no layout_height and shows "Can't add widget" (INCIDENT 2026-12-26, realme RMX3092).
+    override fun generateLayoutParams(attrs: AttributeSet?): FrameLayout.LayoutParams {
+        if (Build.VERSION.SDK_INT in 31..32) appWidgetInfo?.provider?.packageName?.let { pkg ->
+            runCatching { FrameLayout.LayoutParams(context.createPackageContext(pkg, Context.CONTEXT_RESTRICTED), attrs) }.getOrNull()?.let { return it }
+        }
+        return super.generateLayoutParams(attrs)
     }
 
     // Some widgets draw a short bar at the TOP of a tall box (Google search 4x1: pill hugging the row above, empty strip

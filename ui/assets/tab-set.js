@@ -105,7 +105,7 @@ function shCard() {
   const host = (() => { try { return new URL(st.lan).hostname; } catch { return ""; } })();
   if (!s.can) return secP("s-sh", "terminal", t("sh.h"), t("sd.sh"), [t("sh.off"), ""], `<p class="mute">${ic("circle-help")} ${t("sh.cant")}</p>`, false);
   const log = (s.log || []).slice().reverse().map(e => `<div class="card" style="margin:8px 0;padding:8px 10px">
-    <div class="mute" style="font-size:12px">${esc(ago(e.at))} · ${e.ms || 0} ms</div>
+    <div class="row" style="gap:8px"><span class="mute sp" style="font-size:12px">${esc(ago(e.at))} · ${e.ms || 0} ms</span>${e.out ? `<button type="button" class="ghost sm" data-shcp="${+e.at || 0}">${ic("clipboard-copy")} ${t("sh.copy")}</button>` : ""}</div>
     <div style="font-family:ui-monospace,Menlo,monospace;font-size:13px;word-break:break-all"><b>$ ${esc(e.cmd)}</b></div>
     <pre style="margin:6px 0 0;white-space:pre-wrap;word-break:break-all;font-size:12px;max-height:320px;overflow:auto">${e.err ? `<span style="color:var(--bad)">${esc(tc("sh.err.", e.err, t("sh.errX", e.err)))}</span>` : esc(e.out || t("sh.empty"))}</pre></div>`).join("");
   // not open yet: why (a bank app's pause / no adb link = needs Wi-Fi) + "open now" (resets the 10-minute retry; owner 2026-11-13)
@@ -443,6 +443,13 @@ function setTab(b) {
   if ($("#devOff")) $("#devOff").onclick = () => devOff(false);
   if ($("#devOn")) $("#devOn").onclick = () => devOff(true);
   if ($("#shRun")) { $("#shRun").onclick = shRun; $("#f-sh").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); shRun(); } }; $("#f-sh").oninput = e => { shText = e.target.value; }; }
+  // copy one command's output; LAN http has no navigator.clipboard, so there the text opens selected, ready to copy by hand
+  document.querySelectorAll("[data-shcp]").forEach(b => b.onclick = () => {
+    const e = ((st.sh && st.sh.log) || []).find(x => +x.at === +b.dataset.shcp); if (!e || !e.out) return;
+    const hand = () => { ask(t("sh.copyHand"), t("close"), false, "", `<textarea id="shTxt" rows="10" readonly style="width:100%;margin-bottom:12px;font:12px monospace">${esc(e.out)}</textarea>`, null, t("sh.copy")); const a = $("#shTxt"); if (a) a.select(); };
+    if (!navigator.clipboard) return hand();
+    navigator.clipboard.writeText(e.out).then(() => toast("ok|" + t("copied")), hand);
+  });
   if ($("#shClear")) $("#shClear").onclick = () => cmd({ type: "shClear" }, t("sh.cleared"), false).then(() => setTimeout(refresh, 1500));
   if ($("#f-shTcp")) $("#f-shTcp").onchange = e => shTcp(e.target.checked);
   if ($("#shTcpNow")) $("#shTcpNow").onclick = shTcpNow;
