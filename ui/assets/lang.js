@@ -5,7 +5,7 @@
 // Switching language (setLang in core.js) loads the other file on demand (loadLang), then redraws.
 // To add a language: add [code, name] to LANGS and ui/assets/i18n-<code>.js (L.<code> = {...}, same keys as the others,
 // `node scripts/check-assets.mjs` checks parity), plus its import + UI map entry in relay/src/index.js.
-const LANGS = [["vi", "Tiếng Việt"], ["en", "English"]];
+const LANGS = [["vi", "Tiếng Việt"], ["en", "English"], ["ar", "العربية"]];
 const L = {};   // L[code] = dictionary, filled by i18n-<code>.js
 // pick: saved choice, else the first browser language we have (vi* -> vi), else en
 let lang = (() => {
