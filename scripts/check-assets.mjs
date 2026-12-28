@@ -42,13 +42,13 @@ let lets = 0, globals = 0;
 
 // i18n parity: run both files in a sandbox, compare key sets (arrays such as wd count as one key)
 const ctx = vm.createContext({});
-vm.runInContext("const L = {};\n" + read("ui/assets/i18n-vi.js") + "\n" + read("ui/assets/i18n-en.js") + "\nthis.__L = L;", ctx);
+vm.runInContext("const L = {};\n" + read("ui/assets/i18n-vi.js") + "\n" + read("ui/assets/i18n-en.js") + "\n" + read("ui/assets/i18n-ar.js") + "\nthis.__L = L;", ctx);
 const listed = [...read("ui/assets/lang.js").matchAll(/const LANGS = (\[\[.*\]\]);/g)].flatMap(m => JSON.parse(m[1]).map(x => x[0]));
 for (const f of files) { const m = /^i18n-([a-z]+)\.js$/.exec(f); if (m && !listed.includes(m[1])) errs.push(`lang.js: LANGS does not list ${m[1]} (ui/assets/${f})`); }
 for (const c of listed) if (!files.includes(`i18n-${c}.js`)) errs.push(`lang.js: LANGS lists ${c}: no ui/assets/i18n-${c}.js`);
-const { vi, en } = ctx.__L;
+const { vi, en, ar } = ctx.__L;
 const miss = (a, b, name) => Object.keys(a).filter(k => !(k in b)).forEach(k => errs.push(`i18n: "${k}" missing in ${name}`));
-miss(en, vi, "i18n-vi.js"); miss(vi, en, "i18n-en.js");
+miss(en, vi, "i18n-vi.js"); miss(vi, en, "i18n-en.js"); miss(en, ar, "i18n-ar.js"); miss(ar, en, "i18n-en.js");
 
 if (errs.length) { console.error("check-assets:\n  " + errs.join("\n  ")); process.exit(1); }
-console.log(`Asset check ok: ${files.length} files wired, ${Object.keys(en).length} i18n keys in both languages, ${globals}/${MAX_GLOBALS} globals, ${lets}/${MAX_LETS} let/var`);
+console.log(`Asset check ok: ${files.length} files wired, ${Object.keys(en).length} i18n keys in all languages, ${globals}/${MAX_GLOBALS} globals, ${lets}/${MAX_LETS} let/var`);
