@@ -75,7 +75,7 @@ android {
         ignoreAssetsPatterns += listOf("!install.html", "!qr.html", "!provision.json", "!vendor")
         // UI languages: English (res/values, default) + Vietnamese (res/values-vi). Also drops libraries' other languages.
         // New language: add res/values-<lang>/strings.xml, list it here and in res/xml/locales_config.xml (Android 13+ per-app language).
-        localeFilters += listOf("en", "vi")
+        localeFilters += listOf("en", "vi", "ar")
     }
     // BouncyCastle (via libadb) ships 1.2 MB of Picnic post-quantum tables; adb pairing never uses them
     packaging { resources { excludes += "org/bouncycastle/pqc/**" } }
