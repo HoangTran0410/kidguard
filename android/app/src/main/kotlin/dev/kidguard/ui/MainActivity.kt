@@ -1180,6 +1180,10 @@ class MessageActivity : Activity() {
     private var mediaBox: android.widget.FrameLayout? = null
     private var mediaImg: android.widget.ImageView? = null
     private var playMark: View? = null
+    private var voiceBox: LinearLayout? = null
+    private var voiceBtn: android.widget.ImageView? = null
+    private var voiceTime: TextView? = null
+    private var voice: MessageVoice? = null
     private var fileId = ""
     private var gen = 0   // bumps per shown media: a slow decode of an older one is dropped
     private val wakeOff = Runnable { screenOnFlag(false) }
@@ -1214,6 +1218,15 @@ class MessageActivity : Activity() {
         scroll = android.widget.ScrollView(this).apply { isVerticalFadingEdgeEnabled = true; addView(textView)
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { weight = 1f } }
         card.addView(scroll)
+        // a voice note: never plays by itself (the child may be in class), one big button
+        voiceBtn = android.widget.ImageView(this).apply { imageTintList = android.content.res.ColorStateList.valueOf(ui.onPrimary)
+            background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.argb(60, 255, 255, 255)), ui.shape(ui.primary, 44), null)
+            val p = ui.dp(26); setPadding(p, p, p, p); setOnClickListener { voice?.toggle() }
+            layoutParams = LinearLayout.LayoutParams(ui.dp(88), ui.dp(88)) }
+        voiceTime = ui.label("", 16f).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(10), 0, ui.dp(20)) }
+        voiceBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; visibility = View.GONE
+            addView(voiceBtn); addView(voiceTime); layoutParams = LinearLayout.LayoutParams(-1, -2) }
+        card.addView(voiceBox)
         card.addView(ui.button(getString(R.string.msg_read), R.drawable.li_thumbs_up, true) {
             runCatching { getSystemService(NotificationManager::class.java).cancel(NID) }; if (!intent.getBooleanExtra("lost", false)) Store.of(this).chatMarkRead(); finish() }.apply {
             background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.argb(60, 255, 255, 255)), ui.shape(ui.primary, 27), null) })
@@ -1244,11 +1257,23 @@ class MessageActivity : Activity() {
         textView?.text = i.getStringExtra("text") ?: ""
         timeView?.text = android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date())
         fileId = i.getStringExtra("file") ?: ""
-        val media = fileId.isNotEmpty() && Files.get(this, fileId) != null
+        val e = if (fileId.isEmpty()) null else Files.get(this, fileId)
+        val audio = e != null && ChatLogic.kind(e.mime, e.name) == "audio"
+        val media = e != null && !audio
+        voice?.stop(); voice = if (e != null && audio) MessageVoice(this, e, ::showVoice) else null
+        voiceBox?.visibility = if (audio) View.VISIBLE else View.GONE
         mediaBox?.visibility = if (media) View.VISIBLE else View.GONE
         scroll?.visibility = if (media) View.GONE else View.VISIBLE
         playMark?.visibility = View.GONE; mediaImg?.setImageDrawable(null)
-        if (media) showMedia(fileId)
+        if (media) showMedia(fileId) else gen++
+        voice?.show()
+    }
+
+    private fun showVoice(playing: Boolean, time: String) {
+        voiceBtn?.setImageResource(if (playing) R.drawable.li_pause else R.drawable.li_play)
+        voiceBtn?.contentDescription = getString(if (playing) R.string.msg_pause else R.string.msg_listen)
+        voiceTime?.text = if (playing) time else getString(R.string.msg_listen) + if (time.isEmpty()) "" else " · $time"
+        if (playing) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
     /** Decode off the UI thread (downsampled to the screen width); a GIF animates from API 28, a video shows its thumbnail + play mark. */
@@ -1289,11 +1314,13 @@ class MessageActivity : Activity() {
     override fun onResume() { super.onResume(); h.removeCallbacks(quiet); h.postDelayed(quiet, 1_500) }
     private val quiet = Runnable { if (!isFinishing) notice(this, textView?.text?.toString() ?: "", fullScreen = false, file = fileId) }
 
-    override fun onDestroy() { h.removeCallbacksAndMessages(null); super.onDestroy() }
+    /** Screen off, Home, a parent's `lock`: the voice note stops with the page. */
+    override fun onStop() { voice?.stop(); super.onStop() }
+    override fun onDestroy() { voice?.stop(); h.removeCallbacksAndMessages(null); super.onDestroy() }
 
     companion object {
         private const val NID = 3
-        /** A parent's photo / video / GIF from the chat: the same page with the media ([file] = Files id); [text] is the shade line. */
+        /** A parent's photo / video / GIF / voice note from the chat: the same page with the media ([file] = Files id); [text] is the shade line. */
         fun showMedia(ctx: Context, file: String, text: String) = show(ctx, text, file = file)
 
         fun show(ctx: Context, text: String, lost: Boolean = false, file: String = "") {

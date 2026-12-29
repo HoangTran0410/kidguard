@@ -92,11 +92,14 @@ class FilesLogicTest {
         org.junit.Assert.assertEquals("a1b2c3d4e5f60718", FilesLogic.thumbFid(FilesLogic.thumbFid("a1b2c3d4e5f60718")))
     }
 
-    @Test fun popsUpOnlyForParentPicturesAndVideos() {
+    @Test fun popsUpForParentPicturesVideosAndVoice() {
         assertTrue(FilesLogic.popsUp(true, FilesLogic.IN, "image/jpeg"))
         assertTrue(FilesLogic.popsUp(true, FilesLogic.IN, "image/gif"))
         assertTrue(FilesLogic.popsUp(true, FilesLogic.IN, "video/mp4"))
-        assertFalse(FilesLogic.popsUp(true, FilesLogic.IN, "audio/mp4"))
+        assertTrue(FilesLogic.popsUp(true, FilesLogic.IN, "audio/mp4"))
+        assertTrue(FilesLogic.popsUp(true, FilesLogic.IN, "audio/webm;codecs=opus"))
+        assertFalse(FilesLogic.popsUp(false, FilesLogic.IN, "audio/webm"))
+        assertFalse(FilesLogic.popsUp(true, FilesLogic.OUT, "audio/webm"))
         assertFalse(FilesLogic.popsUp(true, FilesLogic.IN, "application/pdf"))
         assertFalse(FilesLogic.popsUp(false, FilesLogic.IN, "image/png"))
         assertFalse(FilesLogic.popsUp(true, FilesLogic.OUT, "image/png"))
@@ -105,5 +108,22 @@ class FilesLogicTest {
     @Test fun gifAndSample() {
         assertTrue(FilesLogic.isGif("image/gif; x=1", "a")); assertTrue(FilesLogic.isGif("application/octet-stream", "A.GIF")); assertFalse(FilesLogic.isGif("image/png", "a.png"))
         assertEquals(1, FilesLogic.sampleFor(1000, 800, 1080)); assertEquals(4, FilesLogic.sampleFor(4000, 3000, 1000)); assertEquals(1, FilesLogic.sampleFor(4000, 3000, 0))
+    }
+
+    @Test fun voiceTime() {
+        assertEquals("0:12", VoiceTime.text(0, 12, false))
+        assertEquals("", VoiceTime.text(0, 0, false))
+        assertEquals("0:05 / 2:00", VoiceTime.text(5, 120, true))
+        assertEquals("0:12 / 0:12", VoiceTime.text(13, 12, true))
+        assertEquals("0:05", VoiceTime.text(5, 0, true))
+    }
+
+    /** Chrome's voice note is a .webm: by extension alone it popped up as an empty video (2026-12-29). */
+    @Test fun browserVoiceNoteIsNotAVideo() {
+        assertTrue(FilesLogic.isVoiceWebm("voice-20261229205301.webm"))
+        assertTrue(FilesLogic.isVoiceWebm("voice-20261229205301 (1).webm"))
+        assertFalse(FilesLogic.isVoiceWebm("holiday.webm"))
+        assertFalse(FilesLogic.isVoiceWebm("voice-lesson.webm"))
+        assertFalse(FilesLogic.isVoiceWebm("voice-20261229205301.m4a"))
     }
 }

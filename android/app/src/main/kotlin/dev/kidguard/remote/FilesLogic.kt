@@ -86,8 +86,11 @@ object FilesLogic {
     /** Images / videos of a chat go to Pictures/KidGuard, everything else to Download/KidGuard. */
     fun pictures(chat: Boolean, mime: String): Boolean = chat && ChatLogic.kind(mime).let { it == "image" || it == "video" }
 
-    /** A parent's chat photo / video / GIF opens the full-screen message page; audio and other files stay a notification only. */
-    fun popsUp(chat: Boolean, dir: String, mime: String): Boolean = chat && dir == IN && pictures(chat, mime)
+    /** A voice note recorded in the parent page by Chrome: `voice-<digits>.webm`; the extension alone says video. */
+    fun isVoiceWebm(name: String): Boolean = Regex("^voice-\\d{8,14}\\b.*\\.webm$", RegexOption.IGNORE_CASE).matches(name)
+
+    /** A parent's chat photo / video / GIF / voice note opens the full-screen message page; other files stay a notification only. */
+    fun popsUp(chat: Boolean, dir: String, mime: String): Boolean = chat && dir == IN && ChatLogic.kind(mime) != "file"
 
     fun isGif(mime: String?, name: String = ""): Boolean =
         (mime ?: "").lowercase().substringBefore(';').trim() == "image/gif" || name.lowercase().endsWith(".gif")

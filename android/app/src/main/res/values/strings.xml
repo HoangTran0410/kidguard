@@ -551,6 +551,9 @@
     <string name="msg_title">Message from your parent</string>
     <string name="msg_photo">Your parent sent a photo</string>
     <string name="msg_video">Your parent sent a video</string>
+    <string name="msg_voice">Your parent sent a recording</string>
+    <string name="msg_listen">Listen</string>
+    <string name="msg_pause">Pause</string>
     <string name="msg_read">Got it</string>
     <string name="chat_title">Chat with your parents</string>
     <string name="chat_hint">Write a message</string>

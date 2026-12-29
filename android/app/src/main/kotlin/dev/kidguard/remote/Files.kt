@@ -66,6 +66,7 @@ object Files {
     private val rnd = SecureRandom()
     private fun newId(): String = ByteArray(8).also(rnd::nextBytes).joinToString("") { "%02x".format(it) }
     private fun mimeOf(name: String, hint: String?): String {
+        if (FilesLogic.isVoiceWebm(name)) return "audio/webm"
         val m = MimeTypeMap.getSingleton().getMimeTypeFromExtension(FilesLogic.ext(name))
         return m ?: hint?.substringBefore(';')?.trim()?.takeIf { Regex("^[\\w.+-]+/[\\w.+-]+$").matches(it) && it != "text/html" } ?: FilesLogic.OCTET
     }
@@ -138,13 +139,14 @@ object Files {
             val pics = FilesLogic.pictures(chat, mime)
             val (loc, name) = if (Build.VERSION.SDK_INT >= 29) writeMediaStore(c, FilesLogic.unique(name0) { it.lowercase() in takenIdx }, mime, len, ins, pics)
                 else writeLegacy(c, name0, takenIdx, len, ins, pics)
-            val e = Entry(id, FilesLogic.IN, name, len, System.currentTimeMillis(), mime, FilesLogic.DELIVERED, loc, chat, dur.coerceIn(0, 86_400))
+            val e = Entry(id, FilesLogic.IN, name, len, System.currentTimeMillis(), mime, FilesLogic.DELIVERED, loc, chat,
+                (if (dur <= 0 && chat && ChatLogic.kind(mime) == "audio") audioDur(c, loc) else dur).coerceIn(0, 86_400))
             put(c, e)
             // a chat attachment from a parent = one chat entry (text and file are separate entries); the file notice below is the child's notification
             if (chat) Store.of(c).addChat("p", "", "", id, ChatLogic.att(id, name, mime, len, e.dur))
             notifyKid(c, e); kick()
             if (!Flavor.HOME && FilesLogic.popsUp(chat, e.dir, mime))   // Home has no chat page
-                runCatching { MessageActivity.showMedia(c, id, c.getString(if (ChatLogic.kind(mime, name) == "video") R.string.msg_video else R.string.msg_photo)) }
+                runCatching { MessageActivity.showMedia(c, id, c.getString(when (ChatLogic.kind(mime, name)) { "video" -> R.string.msg_video; "audio" -> R.string.msg_voice; else -> R.string.msg_photo })) }
             e to ""
         } catch (x: NoSpace) { null to "no space" } catch (x: Cut) { null to "incomplete" } catch (x: Exception) {
             Log.w(TAG, "file receive", x); null to "failed"
@@ -153,6 +155,24 @@ object Files {
     /** Total time one LAN upload may take (the per-read socket timeout resets on every byte). */
     private const val UP_MS = 10 * 60_000L
     private class NoSpace : IOException(); private class Cut : IOException()
+
+    /** Seconds of a received recording. A browser's webm has no length in its header: walk the samples (files up to 5 MB). 0 = unknown. */
+    private fun audioDur(c: Context, loc: String): Int {
+        val uri = if (loc.startsWith("content://")) Uri.parse(loc) else Uri.fromFile(File(loc))
+        val x = android.media.MediaExtractor()
+        return try {
+            x.setDataSource(c, uri, null)
+            val f = x.getTrackFormat(0)
+            var us = if (f.containsKey(android.media.MediaFormat.KEY_DURATION)) f.getLong(android.media.MediaFormat.KEY_DURATION) else 0L
+            if (us <= 0) {
+                val size = c.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: 0L
+                if (size !in 1..5L * 1024 * 1024) return 0
+                x.selectTrack(0)
+                while (x.sampleTime >= 0) { us = x.sampleTime; if (!x.advance()) break }
+            }
+            if (us <= 0) 0 else ((us + 500_000) / 1_000_000).toInt().coerceAtLeast(1)
+        } catch (e: Exception) { 0 } finally { x.release() }
+    }
 
     private fun checkSpace(dir: File, len: Long) {
         val free = runCatching { StatFs(dir.path).availableBytes }.getOrDefault(Long.MAX_VALUE)
