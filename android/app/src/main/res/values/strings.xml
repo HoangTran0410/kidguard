@@ -554,6 +554,9 @@
     <string name="msg_voice">Your parent sent a recording</string>
     <string name="msg_listen">Listen</string>
     <string name="msg_pause">Pause</string>
+    <string name="msg_heard">I listened</string>
+    <string name="msg_again">Listen again</string>
+    <string name="msg_again_where">It stays in Chat with your parents.</string>
     <string name="msg_read">Got it</string>
     <string name="chat_title">Chat with your parents</string>
     <string name="chat_hint">Write a message</string>

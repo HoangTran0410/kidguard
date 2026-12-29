@@ -1184,6 +1184,9 @@ class MessageActivity : Activity() {
     private var voiceBtn: android.widget.ImageView? = null
     private var voiceTime: TextView? = null
     private var voice: MessageVoice? = null
+    private var voiceHint: TextView? = null
+    private var readBtn: android.widget.Button? = null
+    private var laterBtn: android.widget.Button? = null
     private var fileId = ""
     private var gen = 0   // bumps per shown media: a slow decode of an older one is dropped
     private val wakeOff = Runnable { screenOnFlag(false) }
@@ -1225,11 +1228,16 @@ class MessageActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(ui.dp(88), ui.dp(88)) }
         voiceTime = ui.label("", 16f).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(10), 0, ui.dp(20)) }
         voiceBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; visibility = View.GONE
-            addView(voiceBtn); addView(voiceTime); layoutParams = LinearLayout.LayoutParams(-1, -2) }
+            voiceHint = ui.label(getString(R.string.msg_again_where), 14f).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, ui.dp(12)); visibility = View.GONE }
+            addView(voiceBtn); addView(voiceTime); addView(voiceHint); layoutParams = LinearLayout.LayoutParams(-1, -2) }
         card.addView(voiceBox)
-        card.addView(ui.button(getString(R.string.msg_read), R.drawable.li_thumbs_up, true) {
+        readBtn = ui.button(getString(R.string.msg_read), R.drawable.li_thumbs_up, true) {
             runCatching { getSystemService(NotificationManager::class.java).cancel(NID) }; if (!intent.getBooleanExtra("lost", false)) Store.of(this).chatMarkRead(); finish() }.apply {
-            background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.argb(60, 255, 255, 255)), ui.shape(ui.primary, 27), null) })
+            background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.argb(60, 255, 255, 255)), ui.shape(ui.primary, 27), null) }
+        card.addView(readBtn)
+        // a voice note not heard yet: no "Got it" to press by mistake (owner 2026-12-29); this one keeps the notification and the unread dot
+        laterBtn = ui.button(getString(R.string.hm_later), null, false) { quiet.run(); finish() }.apply { visibility = View.GONE }
+        card.addView(laterBtn)
         if (!intent.getBooleanExtra("lost", false)) card.addView(ui.button(getString(R.string.chat_reply), R.drawable.li_mail, false) {
             runCatching { getSystemService(NotificationManager::class.java).cancel(NID) }
             Store.of(this).chatMarkRead(); runCatching { startActivity(Intent(this, ChatActivity::class.java)) }; finish() }.apply { (layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(-1, -2)).let { it.topMargin = ui.dp(10); layoutParams = it } })
@@ -1256,7 +1264,8 @@ class MessageActivity : Activity() {
     private fun setText(i: Intent) {
         textView?.text = i.getStringExtra("text") ?: ""
         timeView?.text = android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date())
-        fileId = i.getStringExtra("file") ?: ""
+        val was = fileId; fileId = i.getStringExtra("file") ?: ""
+        if (voice != null && was == fileId) return   // its own full-screen notice opening it again: keep playing
         val e = if (fileId.isEmpty()) null else Files.get(this, fileId)
         val audio = e != null && ChatLogic.kind(e.mime, e.name) == "audio"
         val media = e != null && !audio
@@ -1266,13 +1275,22 @@ class MessageActivity : Activity() {
         scroll?.visibility = if (media) View.GONE else View.VISIBLE
         playMark?.visibility = View.GONE; mediaImg?.setImageDrawable(null)
         if (media) showMedia(fileId) else gen++
-        voice?.show()
+        readBtn?.setText(if (audio) R.string.msg_heard else R.string.msg_read)
+        voice?.show() ?: run { readBtn?.visibility = View.VISIBLE; laterBtn?.visibility = View.GONE }
     }
 
-    private fun showVoice(playing: Boolean, time: String) {
+    private fun showVoice(playing: Boolean, time: String, heard: Boolean) {
+        val listen = getString(if (heard) R.string.msg_again else R.string.msg_listen)
+        // one filled button at a time: Listen first, "Heard it" once it played to the end
+        val ui = Ui(this); val quietPlay = heard && !playing
+        voiceBtn?.background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Color.argb(60, 128, 128, 128)), ui.shape(if (quietPlay) ui.tint else ui.primary, 44), null)
+        voiceBtn?.imageTintList = android.content.res.ColorStateList.valueOf(if (quietPlay) ui.accent else ui.onPrimary)
+        readBtn?.visibility = if (heard) View.VISIBLE else View.GONE
+        laterBtn?.visibility = if (heard) View.GONE else View.VISIBLE
+        voiceHint?.visibility = if (heard) View.VISIBLE else View.GONE
         voiceBtn?.setImageResource(if (playing) R.drawable.li_pause else R.drawable.li_play)
-        voiceBtn?.contentDescription = getString(if (playing) R.string.msg_pause else R.string.msg_listen)
-        voiceTime?.text = if (playing) time else getString(R.string.msg_listen) + if (time.isEmpty()) "" else " · $time"
+        voiceBtn?.contentDescription = if (playing) getString(R.string.msg_pause) else listen
+        voiceTime?.text = if (playing) time else listen + if (time.isEmpty()) "" else " · $time"
         if (playing) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 

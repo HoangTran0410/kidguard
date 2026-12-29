@@ -144,7 +144,9 @@ object Files {
             put(c, e)
             // a chat attachment from a parent = one chat entry (text and file are separate entries); the file notice below is the child's notification
             if (chat) Store.of(c).addChat("p", "", "", id, ChatLogic.att(id, name, mime, len, e.dur))
-            notifyKid(c, e); kick()
+            // a voice note has its own page + notification; a second "file received" one only opened an outside player
+            if (Flavor.HOME || !chat || ChatLogic.kind(mime, name) != "audio") notifyKid(c, e)
+            kick()
             if (!Flavor.HOME && FilesLogic.popsUp(chat, e.dir, mime))   // Home has no chat page
                 runCatching { MessageActivity.showMedia(c, id, c.getString(when (ChatLogic.kind(mime, name)) { "video" -> R.string.msg_video; "audio" -> R.string.msg_voice; else -> R.string.msg_photo })) }
             e to ""

@@ -538,6 +538,9 @@
     <string name="msg_voice">Bố mẹ gửi con một ghi âm</string>
     <string name="msg_listen">Nghe</string>
     <string name="msg_pause">Tạm dừng</string>
+    <string name="msg_heard">Con đã nghe</string>
+    <string name="msg_again">Nghe lại</string>
+    <string name="msg_again_where">Muốn nghe lại thì mở Nhắn bố mẹ.</string>
     <string name="msg_read">Con đã đọc</string>
     <string name="chat_title">Nhắn với bố mẹ</string>
     <string name="chat_hint">Viết tin nhắn</string>
