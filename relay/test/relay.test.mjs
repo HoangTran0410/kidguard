@@ -435,9 +435,10 @@ const fr=await fetch(`${B}/c/${id8}/frame`,{method:"POST",headers:{"x-kg-token":
 ck("http frame reply live (socket viewer)",(await fr.json()).live===true);
 let mm=await sw.next();const n8=mm&&mm.op==2?mm.p.readUInt16BE(0):-1,hd8=n8>0?JSON.parse(mm.p.subarray(2,2+n8).toString()):{};
 ck("frame pushed binary [len][{w,h}][jpeg]",hd8.w==720&&hd8.h==1600&&mm.p.length==2+n8+5&&mm.p[2+n8]==255);
-sw.send(JSON.stringify({t:"in",i:{type:"tap",x:.5,y:.25}}));await new Promise(r=>setTimeout(r,300));
+sw.send(JSON.stringify({t:"in",i:{type:"tap",x:.5,y:.25,show:true}}));await new Promise(r=>setTimeout(r,300));
 const fr2=await (await fetch(`${B}/c/${id8}/frame`,{method:"POST",headers:{"x-kg-token":T8,"content-type":"image/jpeg"},body:new Uint8Array([255,216,9])})).json();
 ck("socket tap reaches the phone's frame reply",fr2.inputs.length==1&&fr2.inputs[0].type=="tap"&&fr2.inputs[0].y==.25);
+ck("input show (draw the touch) passes",fr2.inputs[0].show===true);
 sw.send(JSON.stringify({t:"in",i:{type:"tap",x:5,y:.25}}));await new Promise(r=>setTimeout(r,300));
 ck("bad socket input dropped",(await (await fetch(`${B}/c/${id8}/frame`,{method:"POST",headers:{"x-kg-token":T8,"content-type":"image/jpeg"},body:new Uint8Array([255,216,9])})).json()).inputs.length==0);
 sw.send('{"t":"stop"}');await new Promise(r=>setTimeout(r,500));

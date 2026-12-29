@@ -279,6 +279,9 @@ The first capture / first input of a session is logged in the phone log.
 {"type": "key", "key": "back|home|recents|notifications|quick|lock|power"}
 {"type": "text", "text": "xin chào"}                        // replaces the text of the focused editable field
 ```
+`tap` / `long` / `swipe` may carry `"show": true` (0.9.112): the phone draws the touch point / swipe line on its own screen
+for ~1 s (`TouchShow.kt`; a tap's mark appears once the tap is done). Older phones and workers ignore it. The parent page
+sends it while "Show my touches on the kid's phone" is on (that browser's `kg.scrTouch`, default off). Not tied to `showWatching`.
 
 ### LAN (phone HTTP server, token header `X-KG-Token`)
 - `GET /api/screen?max=720&q=50` -> `200 image/jpeg` with headers `X-KG-W`, `X-KG-H`; or `503 {"error": "<lastError>"}`.

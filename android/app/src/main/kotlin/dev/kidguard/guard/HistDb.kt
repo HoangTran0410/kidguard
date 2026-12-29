@@ -83,7 +83,9 @@ object HistDb {
     fun exists(ctx: Context): Boolean = ctx.applicationContext.getDatabasePath("kghist.db").exists()
     /** The open database (opened + migrated on first use: not on the main thread the first time). */
     fun raw(ctx: Context): SQLiteDatabase = db(ctx)
-    @Synchronized private fun db(ctx: Context): SQLiteDatabase = db ?: openDb(ctx.applicationContext).also { db = it }
+    // Lock order: Store, then HistDb. Opening reads Store (first rows, migrate) and Store.addBat / addChat call in here with
+    // Store's lock held: HistDb first = deadlock on a fresh install (2026-12-29, docs/decisions/enforcement.md).
+    private fun db(ctx: Context): SQLiteDatabase = db ?: synchronized(Store.of(ctx)) { synchronized(this) { db ?: openDb(ctx.applicationContext).also { db = it } } }
 
     private fun openDb(app: Context): SQLiteDatabase {
         val d = Helper(app).writableDatabase

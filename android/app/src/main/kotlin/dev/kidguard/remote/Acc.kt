@@ -565,19 +565,29 @@ class Acc : AccessibilityService() {
             val type = o.optString("type")
             noteViewing(svc)
             val (w, h) = realSize(svc)
+            val show = o.optBoolean("show")
             fun fx(k: String) = (o.optDouble(k, Double.NaN)).takeIf { !it.isNaN() }?.coerceIn(0.0, 1.0)
             val res: String = when (type) {
                 "tap", "long" -> {
                     val x = fx("x"); val y = fx("y")
                     if (x == null || y == null) "bad input"
-                    else gesture(svc, Path().apply { moveTo((x * (w - 1)).toFloat(), (y * (h - 1)).toFloat()) }, if (type == "tap") 50 else 600)
+                    else {
+                        val px = (x * (w - 1)).toFloat(); val py = (y * (h - 1)).toFloat(); val ms = if (type == "tap") 50L else 600L
+                        // the mark comes after a tap: some buttons ignore a touch while another window covers them
+                        val r = gesture(svc, Path().apply { moveTo(px, py) }, ms) { if (show && type == "tap") TouchShow.show(svc, px, py, px, py, 0, w, h) }
+                        if (show && r == "ok" && type == "long") TouchShow.show(svc, px, py, px, py, ms, w, h)
+                        r
+                    }
                 }
                 "swipe" -> {
                     val x1 = fx("x1"); val y1 = fx("y1"); val x2 = fx("x2"); val y2 = fx("y2")
                     if (x1 == null || y1 == null || x2 == null || y2 == null) "bad input"
-                    else gesture(svc, Path().apply {
-                        moveTo((x1 * (w - 1)).toFloat(), (y1 * (h - 1)).toFloat()); lineTo((x2 * (w - 1)).toFloat(), (y2 * (h - 1)).toFloat())
-                    }, o.optLong("ms", 300).coerceIn(50, 3000))
+                    else {
+                        val ax = (x1 * (w - 1)).toFloat(); val ay = (y1 * (h - 1)).toFloat(); val zx = (x2 * (w - 1)).toFloat(); val zy = (y2 * (h - 1)).toFloat()
+                        val ms = o.optLong("ms", 300).coerceIn(50, 3000)
+                        gesture(svc, Path().apply { moveTo(ax, ay); lineTo(zx, zy) }, ms)
+                            .also { if (show && it == "ok") TouchShow.show(svc, ax, ay, zx, zy, ms, w, h) }
+                    }
                 }
                 "key" -> {
                     val a = when (o.optString("key")) {
@@ -607,8 +617,10 @@ class Acc : AccessibilityService() {
             return res
         }
 
-        private fun gesture(svc: Acc, p: Path, ms: Long): String =
-            if (svc.dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, ms)).build(), null, null)) "ok" else "failed"
+        private fun gesture(svc: Acc, p: Path, ms: Long, done: () -> Unit = {}): String {
+            val cb = object : GestureResultCallback() { override fun onCompleted(d: GestureDescription?) = done() }
+            return if (svc.dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, ms)).build(), cb, null)) "ok" else "failed"
+        }
     }
 
     /** [w], [h]: the real screen size in px, so the page can map clicks. */

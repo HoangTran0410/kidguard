@@ -1685,6 +1685,7 @@ export function inputOf(b, now) {
   if (!ok) return null;
   const o = { type: t, at: now };
   for (const k of ["x", "y", "x1", "y1", "x2", "y2", "key", "text"]) if (k in b) o[k] = b[k];
+  if (b.show === true && (t === "tap" || t === "long" || t === "swipe")) o.show = true;   // draw it on the kid's screen
   if (t === "swipe") o.ms = Math.min(Math.max(+b.ms || 300, 50), 3000);   // same clamp as Acc.kt
   return o;
 }

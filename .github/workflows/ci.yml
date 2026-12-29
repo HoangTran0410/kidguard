@@ -30,6 +30,8 @@ jobs:
         run: node scripts/check-select.mjs
       - name: RTC address gathering (no flat 5 s wait)
         run: node scripts/check-rtc.mjs
+      - name: Remote-control taps map to the picture
+        run: node scripts/check-tap.mjs
       - name: Feature search covers every section
         run: node scripts/check-search.mjs
       - name: Permission table

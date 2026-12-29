@@ -144,8 +144,19 @@ function screenStart() {
 // hidden page (tab in background, parent app paused): the poll timers skip their fetch; catch up at once when shown again
 document.addEventListener("visibilitychange", () => { if (document.hidden) screenStop(); else { actAt = Date.now(); if (cur && tab === "screen") screenStart(); if (cur) refresh(); else if (ov) ovLoad(); } });
 
+// The picture inside its <img> box: object-fit: contain leaves black bands beside a tall screen (max-height), and a tap
+// counted from the box instead of the picture lands off, worst at the sides (INCIDENT 2026-12-29, scripts/check-tap.mjs).
+scr.pic = (r, nw, nh) => {
+  if (!nw || !nh || !r.width || !r.height) return { left: r.left, top: r.top, width: r.width, height: r.height };
+  const k = Math.min(r.width / nw, r.height / nh), width = nw * k, height = nh * k;
+  return { left: r.left + (r.width - width) / 2, top: r.top + (r.height - height) / 2, width, height };
+};
+// "Show my touches on the kid's screen": this parent's own choice, sent with each tap / swipe
+scr.show = (() => { try { return localStorage.getItem("kg.scrTouch") === "1"; } catch { return false; } })();
+
 async function sendInput(o, show = m => toast("warn|" + m)) {
   if (scr.view || !cur || screenOff()) return false;
+  if (scr.show && (o.type === "tap" || o.type === "long" || o.type === "swipe")) o = { ...o, show: true };
   if (scr.ws && scr.ws.readyState === 1) { try { scr.ws.send(JSON.stringify({ t: "in", i: o })); return true; } catch {} }
   try {
     let r;
@@ -188,6 +199,7 @@ function screenTab(b) {
     <div id="s-start" style="margin-top:10px"><p>${ic("eye")} ${t("scr.startP")}</p><p class="mute">${ic("bell")} ${t("scr.startN")}</p><button type="button" class="pri" id="s-go">${ic("play")} ${t("scr.start")}</button></div>
     <div id="s-live" hidden>
     <div class="row" style="margin-top:10px;gap:8px"><label class="row sp"><input type="checkbox" id="s-view" ${scr.view ? "checked" : ""}> ${ic("eye")} ${t("scr.view")}</label><button type="button" id="s-stop" class="sm">${ic("square")} ${t("scr.stop")}</button></div>
+    <label class="row" style="margin-top:8px"><input type="checkbox" id="s-show" ${scr.show ? "checked" : ""}><span>${ic("pointer")} ${t("scr.show")}</span></label>
     <div class="alert warn" id="s-off" hidden style="margin-top:10px">${ic("moon")}<span class="sp"><b>${t("so.h")}</b><br><span class="mute">${t("so.p")}</span></span><button type="button" id="wake" class="act pri"></button></div>
     <div class="alert info" id="s-idle" hidden style="margin-top:10px">${ic("pause")}<span class="sp">${t("scr.idle")}</span><button type="button" id="s-resume" class="pri">${ic("play")} ${t("scr.resume")}</button></div>
     <div class="scr ${scr.view ? "view" : ""}" id="s-box" style="margin-top:10px"><img id="s-img" alt="${esc(t("scr.h"))}" draggable="false"><div class="scr-msg" id="s-msg"></div><svg class="gst" id="s-gst" aria-hidden="true"></svg></div>
@@ -207,6 +219,7 @@ function screenTab(b) {
   $("#f-sw").onchange = e => { if (!edit) return; edit.showWatching = e.target.checked; changed(); };
   const box = $("#s-box"), img = $("#s-img");
   $("#s-view").onchange = e => { scr.view = e.target.checked; box.classList.toggle("view", scr.view); screenCtl(); };
+  $("#s-show").onchange = e => { scr.show = e.target.checked; try { localStorage.setItem("kg.scrTouch", scr.show ? "1" : "0"); } catch {} };
   // quick buttons: work even when the picture lags (a tap on a 2-fps picture lands in the wrong place). Swipes stay away
   // from the screen edges, where Android opens the shade / back gesture instead.
   const SW = { up: [.5, .72, .5, .28], down: [.5, .28, .5, .72], left: [.82, .5, .18, .5], right: [.18, .5, .82, .5] };
@@ -214,10 +227,11 @@ function screenTab(b) {
   document.querySelectorAll("#s-btns [data-key], #s-nav [data-key]").forEach(x => { x.onclick = () => { flash(x); sendInput({ type: "key", key: x.dataset.key }); }; });
   // gesture preview: an arrow on the picture shows exactly what the phone will replay (start -> end, straight line),
   // white while dragging, amber while sending, green when the phone answered, red on failure / cancel
+  const picR = () => scr.pic(img.getBoundingClientRect(), img.naturalWidth, img.naturalHeight);
   const gst = $("#s-gst"); let gstT = 0;
   const arrow = (a, z, cls, label = "") => {
     clearTimeout(gstT); if (!img.src) return;
-    const ir = img.getBoundingClientRect(), br = box.getBoundingClientRect();
+    const ir = picR(), br = box.getBoundingClientRect();
     const P = f => [ir.left - br.left + f.x * ir.width, ir.top - br.top + f.y * ir.height];
     const [x1, y1] = P(a), [x2, y2] = P(z), g = Math.atan2(y2 - y1, x2 - x1), h = 16;
     const head = d => `${(x2 - h * Math.cos(g + d)).toFixed(1)} ${(y2 - h * Math.sin(g + d)).toFixed(1)}`;
@@ -258,7 +272,7 @@ function screenTab(b) {
   let down = null;
   const frac = (e, r) => ({ x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) });
   const outside = (e, r) => e.clientX < r.left - 4 || e.clientX > r.right + 4 || e.clientY < r.top - 4 || e.clientY > r.bottom + 4;
-  img.addEventListener("pointerdown", e => { if (scr.view || !img.src || screenOff()) return; e.preventDefault(); img.setPointerCapture(e.pointerId); down = { px: e.clientX, py: e.clientY, t: performance.now(), mt: 0, r: img.getBoundingClientRect() }; });
+  img.addEventListener("pointerdown", e => { if (scr.view || !img.src || screenOff()) return; e.preventDefault(); img.setPointerCapture(e.pointerId); down = { px: e.clientX, py: e.clientY, t: performance.now(), mt: 0, r: picR(), box: img.getBoundingClientRect() }; });
   img.addEventListener("contextmenu", e => e.preventDefault());
   img.addEventListener("pointercancel", () => { down = null; gstClear(); });
   img.addEventListener("pointermove", e => {
@@ -266,16 +280,18 @@ function screenTab(b) {
     if (!d.mt) { if (Math.hypot(e.clientX - d.px, e.clientY - d.py) < 12) return; d.mt = performance.now(); }   // speed: first move .. last move (not the hold before or a pause before letting go)
     d.lt = performance.now();
     const a = frac({ clientX: d.px, clientY: d.py }, d.r), z = frac(e, d.r);
-    outside(e, d.r) ? arrow(a, z, "cancel", t("swp.cancel")) : arrow(a, z, "drag", t("swp.release"));
+    outside(e, d.box) ? arrow(a, z, "cancel", t("swp.cancel")) : arrow(a, z, "drag", t("swp.release"));
   });
   img.addEventListener("pointerup", e => {
     if (!down) return; const d = down; down = null;
     const now = performance.now(), dur = now - d.t, dist = Math.hypot(e.clientX - d.px, e.clientY - d.py);
     const a = frac({ clientX: d.px, clientY: d.py }, d.r), z = frac(e, d.r);
-    if (dist >= 12 && outside(e, d.r)) { arrow(a, z, "cancel", t("swp.cancelled")); gstClear(900); return; }
+    if (dist >= 12 && outside(e, d.box)) { arrow(a, z, "cancel", t("swp.cancelled")); gstClear(900); return; }
     if (dist < 12) {
+      // a fingertip over the picture's edge still means the edge; further out is the black band: not a tap
+      if (d.px < d.r.left - 10 || d.px > d.r.left + d.r.width + 10 || d.py < d.r.top - 10 || d.py > d.r.top + d.r.height + 10) return;
       const dot = document.createElement("div"); dot.className = "tap"; const br = box.getBoundingClientRect();
-      dot.style.left = (e.clientX - br.left) + "px"; dot.style.top = (e.clientY - br.top) + "px"; box.appendChild(dot); setTimeout(() => dot.remove(), 600);
+      dot.style.left = (d.r.left - br.left + a.x * d.r.width) + "px"; dot.style.top = (d.r.top - br.top + a.y * d.r.height) + "px"; box.appendChild(dot); setTimeout(() => dot.remove(), 1000);   // exactly the point that is sent
       sendInput({ type: dur > 500 ? "long" : "tap", x: +a.x.toFixed(4), y: +a.y.toFixed(4) });
     } else replay({ type: "swipe", x1: +a.x.toFixed(4), y1: +a.y.toFixed(4), x2: +z.x.toFixed(4), y2: +z.y.toFixed(4), ms: Math.round(Math.min(3000, Math.max(80, (d.lt || now) - (d.mt || d.t)))) }, a, z);
   });
