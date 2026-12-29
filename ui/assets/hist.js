@@ -204,9 +204,19 @@ async function lhEnd() {
   const blob = lh.chunks.length ? new Blob(lh.chunks, { type: s.mime || "audio/webm" }) : null; lh.chunks = [];
   lhBtn();
   if (s.dur < 1000) return;
-  const row = { id: s.id, kid: s.kid, at: s.at, dur: s.dur, via: s.via, rec: !!(blob && blob.size), mime: s.mime, size: blob ? blob.size : 0 };
+  const row = { id: s.id, kid: s.kid, at: s.at, dur: s.dur, via: s.via, lag: s.lag || 0, rec: !!(blob && blob.size), mime: s.mime, size: blob ? blob.size : 0 };
   const ok = await lhPut(row, row.rec ? blob : null);
-  if (row.rec) toast(ok ? "ok|" + t("lh.saved", fxSize(row.size)) : "err|" + t("lh.saveFail"));
+  if (row.rec && !ok) toast("err|" + t("lh.saveFail"));
+  if (row.rec && ok) {   // where it went + one tap to it (owner 2026-12-29: "ghi âm xong cũng ko biết nó lưu ở đâu"); stays until closed, 15 s at most
+    $("#earSaved") && $("#earSaved").remove();
+    const e = document.createElement("div"); e.id = "earSaved"; e.className = "earbar"; e.setAttribute("role", "status");
+    e.innerHTML = `<span style="color:var(--ok)">${ic("circle-check")}</span><span class="sp">${esc(t("lh.saved", lhDur(row.dur)))}<br><span class="mute">${esc(t("lh.where"))}</span></span><span class="earB"><button type="button" class="pri">${t("lh.open")}</button><button type="button" class="kx" aria-label="${esc(t("cam.close"))}">${ic("x")}</button></span>`;
+    document.body.appendChild(e);
+    const [go, x] = e.querySelectorAll("button"); x.onclick = () => e.remove();
+    if (!cur || cur.id !== s.kid) go.remove();
+    else go.onclick = () => { e.remove(); if (cur && cur.id === s.kid) qsGo({ tab: "seen", sec: "#seenListenCard" }); };
+    setTimeout(() => e.remove(), 15e3);
+  }
   if (cur && cur.id === s.kid) lhLoad();
 }
 async function lhLoad() { const k = cur; if (!k) return; lh.rows = await lhAll(k.id); lh.k = k; lhDraw(); }
@@ -223,7 +233,7 @@ const lhDur = ms => fmtClock(ms);
 function lhRow(r) {
   const S = lhSel, id = String(r.id);
   return `<div class="fxrow${selCls(S, id)}" data-sid="${id}"><div class="sp fxm"><b class="fxn">${esc(hhmm(r.at))} · ${esc(lhDur(r.dur))}</b> <span class="tag">${t(r.via === "relay" ? "lh.relay" : "lh.lan")}</span>
-    <div class="mute">${r.rec ? esc(t("lh.rec1", fxSize(r.size || 0))) : esc(t("lh.none"))}</div></div>
+    <div class="mute">${r.rec ? esc(t("lh.rec1", fxSize(r.size || 0))) : esc(t("lh.none"))}${r.lag ? " · " + esc(t("lh.lag", (r.lag / 1000).toLocaleString(lang, { maximumFractionDigits: 1, minimumFractionDigits: 1 }))) : ""}</div></div>
     <div class="fxb">${r.rec ? `<button type="button" class="pri" data-lh="play" data-id="${id}" aria-label="${esc(t("lh.play"))}">${ic("play")}</button><button type="button" data-lh="get" data-id="${id}" aria-label="${esc(t("chat.get"))}">${ic("download")}</button>` : ""}<button type="button" class="bad" data-lh="del" data-id="${id}" aria-label="${esc(t("sel.del"))}">${ic("trash-2")}</button></div></div>`;
 }
 function lhDraw() {

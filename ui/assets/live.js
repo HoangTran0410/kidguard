@@ -448,9 +448,10 @@ function wireSos(el) {
 let earT = 0, earErr0 = "";
 function earBar() {
   let e = $("#ear");
+  $("#earSaved") && $("#earSaved").remove();   // same place on the screen
   if (!e) {
-    e = document.createElement("div"); e.id = "ear"; e.setAttribute("role", "status");
-    e.innerHTML = `<span style="color:var(--warn)">${ic("ear")}</span><span id="earTxt" class="sp">${t("connecting")}</span><button id="earRec" type="button" class="rec2" hidden></button><button id="earStop" class="bad">${ic("square")} ${t("stop")}</button><audio id="earAudio" preload="none"></audio>`;
+    e = document.createElement("div"); e.id = "ear"; e.className = "earbar"; e.setAttribute("role", "status");
+    e.innerHTML = `<span style="color:var(--warn)">${ic("ear")}</span><span id="earTxt" class="sp">${t("connecting")}</span><span class="earB"><button id="earRec" type="button" class="rec2" hidden></button><button id="earStop" class="bad">${ic("square")} ${t("stop")}</button></span><audio id="earAudio" preload="none"></audio>`;
     document.body.appendChild(e);
     $("#earStop").onclick = () => earStop();
     $("#earRec").onclick = () => lhToggle();

@@ -165,6 +165,7 @@ async function earStartRtc() {
     if (earRtc !== me) return;
     me.c = await RTC.open({ listen: true, ice: j.ice || [], remote: au,
       onState: s => { if (earRtc !== me) return; if (s === "connected") { me.t0 = me.t0 || Date.now(); earT = earT || Date.now(); actSt.ear1 = { s: "done", t: Date.now() }; actPaint(); } else if (s === "failed") earRtcEnd(me, "failed", true); },
+      onNet: n => { if (earRtc === me && lh.s) lh.s.lag = Math.max(lh.s.lag || 0, n.lag); },   // the worst of the session, shown in the history row
       onMsg: m => { if (m && m.t === "bye") earRtcEnd(me, "kidEnd", false); } });
     if (earRtc !== me) return me.c.close();
     const r = await vcApi(me, "/call", "POST", { op: "offer", id: me.id, kind: "listen", sdp: me.c.sdp });

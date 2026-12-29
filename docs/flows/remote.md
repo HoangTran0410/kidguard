@@ -169,7 +169,7 @@ Auth everywhere: header `X-KG-Token` (icon GET + LAN `/listen` + files may use `
 
 ### 2.15 Video call (after 0.9.27, relay; LAN 0.9.72+, see 2.17)
 Page `UI/call.js` `vcStart` (More sheet -> "Video call"; needs a relay link and a secure page) -> `GET /call?ice=1` ->
-`RTC.open` (`UI/rtc.js`: camera+mic, offer with the low-bandwidth profile, waits for ICE gathering up to 5 s) -> `POST /call
+`RTC.open` (`UI/rtc.js`: camera+mic, offer with the low-bandwidth profile, leaves 400 ms after the public address is found, 5 s at most) -> `POST /call
 {op:offer}` -> long-poll `GET /call?id&st=ring` (`vcWait`). Worker `Kid.callRoute` stores `this.call`, kicks the phone
 (socket / FCM). Phone `Relay.sync` reply `call` -> `K/remote/Call.kt` `Call.fromRelay`: grant camera+mic (DO
 `setPermissionGrantState`, basic `AutoGrant.camNow` via self adb), `Wake.now`, start `CallActivity` + full-screen
@@ -181,7 +181,7 @@ poll returns `on` -> `accept`. Ends: either side's button (DataChannel `bye` + `
 phone through sync (`Call.remoteEnd` -> `kgEnd(why)`), `CallActivity.onStop` (kid left the screen), page hidden 60 s,
 15-min cap. Parent app: `P/MainActivity` `onPermissionRequest` asks Android for CAMERA/RECORD_AUDIO for the 127.0.0.1 page.
 Gotchas: a LAN http page can't open the camera (`RTC.can()` false -> "use the relay link / parent app"); non-trickle ICE
-means one round trip but up to 5 s of gathering; release already revokes CAMERA/RECORD_AUDIO.
+means one round trip; `gathered` (rtc.js) stops 400 ms after srflx (relay when a TURN server is given), 5 s only when none comes; release already revokes CAMERA/RECORD_AUDIO.
 
 ### 2.16 Live camera (kid 0.9.71+, relay; protocol "Live camera over the relay")
 Page: Seen > Camera on request "Watch live" (+ "With sound", camera = the photo's choice, `kg.snap`) or More > "Live camera"

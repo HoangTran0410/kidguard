@@ -21,6 +21,7 @@ fi
 # UI pack signing keys (never committed): make them once, before the build bakes their public halves into the apps
 [ -n "${CI:-}" ] || node scripts/ui-pack.mjs --init
 node scripts/check-select.mjs   # select-by-date rules of the page = SelLogic.kt
+node scripts/check-rtc.mjs   # a listen / call leaves without waiting for a dead STUN server
 node scripts/check-search.mjs   # every page section must be findable in the feature search
 node scripts/check-perms.mjs    # every declared permission: how Device Owner / basic+adb / basic get it (docs/permissions.md)
 node scripts/check-need.mjs     # every command / rule key newer than the baseline is in NEED (kid.js): old kid apps get "update"
