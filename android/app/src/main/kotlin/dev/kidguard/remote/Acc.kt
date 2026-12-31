@@ -468,7 +468,8 @@ class Acc : AccessibilityService() {
             if (!(svc.getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive) { lastError = "screen off"; return null }
             // Android 8-10: no takeScreenshot, frames come from MediaProjection (child consents once, see Proj.kt)
             if (ProjLogic.useProjection(Build.VERSION.SDK_INT)) {
-                val f = Proj.capture(svc, maxSide, quality)
+                val p = Proj.capture(svc, maxSide, quality)
+                val f = if (p == null) null else LockView.over(svc, p, p.w, p.h, maxSide, quality)
                 if (f == null) lastError = Proj.err else { lastError = ""; noteViewing(svc) }
                 return f
             }
@@ -476,7 +477,9 @@ class Acc : AccessibilityService() {
                 val key = "$maxSide/$quality"
                 val now = System.currentTimeMillis()
                 lastFrame?.let { if (now - lastFrameAt < 350 && key == lastFrameKey) { noteViewing(svc); return it } }
-                val f = shoot(svc, maxSide, quality)
+                val f = shoot(svc, maxSide, quality).let { s ->
+                    if (s == null && lastError == "busy") null else realSize(svc).let { (w, h) -> LockView.over(svc, s, w, h, maxSide, quality) }   // the PIN / pattern screen is black in a capture
+                }
                 if (f != null) { lastFrame = f; lastFrameAt = System.currentTimeMillis(); lastFrameKey = key; lastError = ""; noteViewing(svc) }
                 return f
             }
@@ -565,7 +568,9 @@ class Acc : AccessibilityService() {
             val type = o.optString("type")
             noteViewing(svc)
             val (w, h) = realSize(svc)
-            val show = o.optBoolean("show")
+            val locked = LockView.locked(svc)
+            if (locked && o.optString("key") != "lock") Wake.hold(svc, 15_000)   // the lock screen goes dark after a few seconds: too soon for a parent typing a PIN from afar
+            val show = o.optBoolean("show") && !locked   // never show where a PIN is typed
             fun fx(k: String) = (o.optDouble(k, Double.NaN)).takeIf { !it.isNaN() }?.coerceIn(0.0, 1.0)
             val res: String = when (type) {
                 "tap", "long" -> {
@@ -589,6 +594,17 @@ class Acc : AccessibilityService() {
                             .also { if (show && it == "ok") TouchShow.show(svc, ax, ay, zx, zy, ms, w, h) }
                     }
                 }
+                "path" -> {   // a finger drawing through several points (unlock pattern, a signature)
+                    val a = o.optJSONArray("pts")
+                    val p = a?.let { LockViewLogic.points((0 until minOf(it.length(), 121)).map { i -> it.optDouble(i, Double.NaN) }) }
+                    if (p == null) "bad input"
+                    else {
+                        val px = p.map { (x, y) -> (x * (w - 1)).toFloat() to (y * (h - 1)).toFloat() }
+                        val ms = o.optLong("ms", 800).coerceIn(50, 5000)
+                        gesture(svc, Path().apply { px.forEachIndexed { i, (x, y) -> if (i == 0) moveTo(x, y) else lineTo(x, y) } }, ms)
+                            .also { if (show && it == "ok") TouchShow.show(svc, px.first().first, px.first().second, px.last().first, px.last().second, ms, w, h) }
+                    }
+                }
                 "key" -> {
                     val a = when (o.optString("key")) {
                         "back" -> AccessibilityService.GLOBAL_ACTION_BACK
@@ -607,7 +623,11 @@ class Acc : AccessibilityService() {
                     val f = svc.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
                     if (f == null || !f.isEditable) "no field"
                     else if (f.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,
-                            Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, o.optString("text")) })) "ok" else "failed"
+                            Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, o.optString("text")) })) {
+                        // a password lock: there is no key to press in the page, so Enter follows
+                        if (locked && Build.VERSION.SDK_INT >= 30) f.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+                        "ok"
+                    } else "failed"
                 }
                 else -> "bad input"
             }

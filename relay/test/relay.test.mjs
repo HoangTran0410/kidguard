@@ -439,6 +439,9 @@ sw.send(JSON.stringify({t:"in",i:{type:"tap",x:.5,y:.25,show:true}}));await new 
 const fr2=await (await fetch(`${B}/c/${id8}/frame`,{method:"POST",headers:{"x-kg-token":T8,"content-type":"image/jpeg"},body:new Uint8Array([255,216,9])})).json();
 ck("socket tap reaches the phone's frame reply",fr2.inputs.length==1&&fr2.inputs[0].type=="tap"&&fr2.inputs[0].y==.25);
 ck("input show (draw the touch) passes",fr2.inputs[0].show===true);
+for(const pts of [[.2,.5,.2,.75,.8,.75],[.2,.5,.2],[.2,.5,1.2,.5]])sw.send(JSON.stringify({t:"in",i:{type:"path",pts,ms:9000,junk:1}}));await new Promise(r=>setTimeout(r,300));
+const fr3=await (await fetch(`${B}/c/${id8}/frame`,{method:"POST",headers:{"x-kg-token":T8,"content-type":"image/jpeg"},body:new Uint8Array([255,216,9])})).json();
+ck("input path (unlock pattern): good one passes, clamped; bad points dropped",fr3.inputs.length===1&&fr3.inputs[0].pts.length===6&&fr3.inputs[0].ms===5000&&fr3.inputs[0].junk===undefined);
 sw.send(JSON.stringify({t:"in",i:{type:"tap",x:5,y:.25}}));await new Promise(r=>setTimeout(r,300));
 ck("bad socket input dropped",(await (await fetch(`${B}/c/${id8}/frame`,{method:"POST",headers:{"x-kg-token":T8,"content-type":"image/jpeg"},body:new Uint8Array([255,216,9])})).json()).inputs.length==0);
 sw.send('{"t":"stop"}');await new Promise(r=>setTimeout(r,500));

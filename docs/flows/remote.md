@@ -103,6 +103,7 @@ Auth everywhere: header `X-KG-Token` (icon GET + LAN `/listen` + files may use `
 - Capture: API 30+ `AccessibilityService.takeScreenshot` (`Acc.kt shoot`), API 26-29 MediaProjection (`remote/Proj.kt`, consent dialog `ProjActivity`, FGS `ProjService`); gap `Acc.frameGapMs` 333 / 1000 (`Acc.kt`, `LiveLogic.kt`). `noteViewing` shows the "watching" notice (rule `showWatching`; projection notice always).
 - Input: `sendInput` `tab-screen.js`: `POST <base>/input {type: tap|long|swipe|key|text, x,y 0..1}`. LAN: `Api.kt` -> `Acc.input` (`Acc.kt`) sync. Relay: worker validates (`index.js`), `409 not live` when `liveUntil<now` (page re-pings `/live` and retries `tab-screen.js`), queue max 50, delivered in the next `/frame` reply, dropped if >5 s old.
 - Touch point: the page maps a click through `scr.pic` (the picture, not its letterboxed `<img>` box; `scripts/check-tap.mjs`). `show:true` in the input -> `K/remote/TouchShow.kt` draws it on the kid's screen (also in the parent's picture, since screenshots include it).
+- Lock screen (0.9.116): PIN / pattern / password screens are secure windows = black captures; `K/remote/LockView.kt` redraws keys / dots from the accessibility tree onto the black frame while the keyguard is locked. A bent drag on the page (`scr.bend`) goes out as input `path`. `Wake.hold` keeps the screen on 15 s per input while locked. Testing: a debuggable emulator does not blank the PIN screen, set `ro.debuggable=0`.
 - "Screen off": `wake` command (`remote/Wake.kt`) via `cmd({type:"wake"})` (`tab-screen.js`). Relay `wake` waits for a poll (<=60 s asleep).
 - Wire: protocol "Live screen and remote control" (Acc API, Input object, LAN, Relay, API levels).
 - Gotchas: relay quality fixed at 720/50; screen tab is never redrawn by `refresh` (`kid.js`); a hidden page stops polling (`visibilitychange`).
@@ -190,7 +191,7 @@ Page: Seen > Camera on request "Watch live" (+ "With sound", camera = the photo'
 confirm -> overlay `#camUi` -> `GET /call?ice=1` -> `RTC.open({cam:{back,snd}})` (recvonly) -> `POST /call {op:offer, kind:"cam",
 face, snd}` -> long-poll; states prep / ring / conn / on (mm:ss + time left) / weak / end with `cam.e.<why>`. Flip button sends
 `{t:"flip"}`; mute is local. Phone: `Call.fromRelay` -> `CamCall.fromRelay` (Home flavor: nothing; busy if a call / listen / LAN
-listen) -> `check` (rule, grant CAMERA (+RECORD_AUDIO) like the call, camera exists, `kg_watch` visible, basic + screen off =
+listen) -> `check` (rule, grant CAMERA (+RECORD_AUDIO) like the call, camera exists, `kg_watch` visible, screen lit by `Wake.lit`, still dark =
 refuse) -> `begin`: Device Owner starts `CamService` at once (exempt from the while-in-use rule); basic mode opens the
 invisible `CamActivity` (translucent, not touchable, finishes itself) and starts the service from its `onResume`, with a 4 s
 fallback start. `CamService.onStartCommand` -> `startForeground(TYPE_CAMERA[|MICROPHONE])`; refused -> `specialUse` start (no

@@ -276,12 +276,19 @@ The first capture / first input of a session is logged in the phone log.
 {"type": "tap", "x": 0.5, "y": 0.8}
 {"type": "long", "x": 0.5, "y": 0.8}                        // ~600 ms press
 {"type": "swipe", "x1": 0.5, "y1": 0.8, "x2": 0.5, "y2": 0.2, "ms": 300}
+{"type": "path", "pts": [0.2,0.49, 0.2,0.76, 0.5,0.76], "ms": 800}   // 0.9.116: one stroke through 2..60 points (flat x,y list), ms 50..5000; e.g. an unlock pattern
 {"type": "key", "key": "back|home|recents|notifications|quick|lock|power"}
 {"type": "text", "text": "xin chào"}                        // replaces the text of the focused editable field
 ```
 `tap` / `long` / `swipe` may carry `"show": true` (0.9.112): the phone draws the touch point / swipe line on its own screen
 for ~1 s (`TouchShow.kt`; a tap's mark appears once the tap is done). Older phones and workers ignore it. The parent page
 sends it while "Show my touches on the kid's phone" is on (that browser's `kg.scrTouch`, default off). Not tied to `showWatching`.
+
+**Lock screen (0.9.116).** Android blanks the PIN / pattern / password screen in every capture. While the phone is locked and the
+frame is (almost) all black, the phone draws the keys / dots it reads through accessibility onto the frame (`LockView.kt`), at their real
+places, so the same input objects work on it. A lock screen that exposes no keys gives a frame with a note. While locked: each input
+keeps the screen on 15 s, `show` is ignored (it would show the code), `text` into the password field also presses Enter (API 30+).
+Nothing typed there is logged or stored.
 
 ### LAN (phone HTTP server, token header `X-KG-Token`)
 - `GET /api/screen?max=720&q=50` -> `200 image/jpeg` with headers `X-KG-W`, `X-KG-H`; or `503 {"error": "<lastError>"}`.
@@ -888,7 +895,7 @@ Gated by rule `watch.cam` (same switch as photo on request). No ring, no tap: `K
 ("Your parent is watching your camera", front/back, + mic) for the whole session + log lines at start and end.
 DataChannel `kg`: page -> phone `{t:"flip"}`; phone -> page `{t:"face", back, ok}` (`ok:false` = the other camera did not
 open, the old one stays), `{t:"bye"}`. End `why` (phone, besides the call list): `off` (rule off / turned off during),
-`no camera permission`, `no mic permission`, `no such camera`, `notice blocked`, `screen off` (basic mode, screen dark),
+`no camera permission`, `no mic permission`, `no such camera`, `notice blocked`, `screen off` (the screen stays dark after the phone tried to light it, 0.9.116),
 `cam blocked` (Android refused the camera foreground service), `cam failed` (WebView could not open it). Ends: parent Stop,
 10 min cap (page, phone, relay), page hidden 60 s, rule `watch.cam` off, `release`, the service killed. Relay, or LAN (next).
 
@@ -982,8 +989,8 @@ secure page (the parent app's `127.0.0.1`, or the relay's https page). Listen on
   /snap [front|back] (0.9.73: the page's photo on request = `RemoteSnap.command` with `cam`, flash off, size medium: rule `watch.cam`,  [rule off (2026-11-20): `/snap` `/clip` `/notif on` answer with one inline button, callback `w:<cmd args>`, that turns the rule on via setRules then runs the command; tap older than 10 min = "too old"]
   same notice + log + kept in the photo history ("Ảnh đã chụp"); the page's camera choice lives in the browser, so default front -> sendPhoto)
   /clip [5-30] [front|back] (0.9.73, CamClip.kt: video with sound, default 15 s, H.264 ~480p 400 kbps + AAC 48 kbps MP4 in cacheDir/tgclip,
-  sendVideo then deleted; rule `watch.cam`; CamService started like the live camera (Device Owner direct, else CamActivity; basic mode
-  with the screen off = "screen off"), ongoing notice for the whole recording + log lines; no mic permission = video without sound and the
+  sendVideo then deleted; rule `watch.cam`; CamService started like the live camera (Device Owner direct, else CamActivity; the screen is lit
+  first, "screen off" only when it stays dark), ongoing notice for the whole recording + log lines; no mic permission = video without sound and the
   caption says so). Both refuse while a live camera runs (`cam live`), /clip also while a call / listen / photo / ring runs (`busy`); rule off
   mid-clip = nothing sent. /files (buttons `f:<id>` ->
   sendDocument, <= 50 MB) ; a document sent to the bot (<= 20 MB) is saved like a LAN upload (Download/KidGuard) /help /unlink.
@@ -1973,7 +1980,7 @@ Owner decision: reading the child's content is allowed ONLY with clear disclosur
 - Registry entry `watch.words` (on = list not empty); the child is told like for every category.
 
 ### Photo on request (rule `watch.cam`, command `snap`, 2026-11-17)
-- Command `{type:"snap", fid:<16 hex>, cam:"front"|"back", flash:"off"|"on"|"auto", size:"small"|"medium", delay:0..5, relay:bool}`. Answer: `ok` or one of `off`, `screen off`, `no camera permission`, `no such camera`, `busy`, `unsupported`, `bad fid`. Worker: in `CMDS` + `SHORT`, validated (`bad snap`); not deliver-once (a photo order may wait).
+- Command `{type:"snap", fid:<16 hex>, cam:"front"|"back", flash:"off"|"on"|"auto", size:"small"|"medium", delay:0..5, relay:bool}`. Answer: `ok` or one of `off`, `screen off` (0.9.116: the phone lights its screen first, also when locked; this only when it stays dark), `no camera permission`, `no such camera`, `busy`, `unsupported`, `bad fid`. Worker: in `CMDS` + `SHORT`, validated (`bad snap`); not deliver-once (a photo order may wait).
 - Result: size small = longest side 640 px, medium 1280 px, JPEG. LAN: `GET /snap/<fid>` = `image/jpeg`, 404 `{"error":"pending"}`, 409 `{"error":"<why>"}` (why: timeout, camera, left, closed, busy). Relay (`relay:true`): file channel, same `fid`, name `kidguard-snap.jpg`, or `kidguard-snap.json` `{"error"}`.
 - Registry entry `watch.cam` (told like every category; each photo also gives the child a notification and a log line `watch_snap`). History (2026-11-17): every photo stays in the phone's private storage (`filesDir/snaps/<fid>.jpg` + `<fid>.json` meta `{id, at, cam, flash, ok, err?, size}`) with NO count or age cap; a failed try is recorded too (`ok:false`, `err` = the answer above). Release and rule `watch.cam` off wipe them all. State `snaps: {n, mb, b}` (while `watch.cam`; `b` = bytes, 0.9.71+, `mb` rounds down so the page prefers `b`); the page shares the chat's low-space warning (`freeMb` < 1024). Pages newest first: LAN `GET /snaps?before=<at ms>&n=<1..60, default 30>` -> `{"snaps":[meta...],"more":bool}`; relay command `snapList {fid, before, n}` (SHORT, answers `ok` | `off` | `bad fid`; reply JSON on the file channel, name `kidguard-snaps.json`, like `notifPull`). Thumbnail <= 320 px: LAN `GET /snap/<id>?thumb=1`; relay `snapUp {snap: <photo id>, thumb: 1}` (0.9.71+; older phones read `id`, which is also the command id, so a 2nd `snapUp` of the same photo was skipped as a duplicate) pushes it under the complemented fid (`thumb=1`, not in the daily quota). Full photo again: LAN `GET /snap/<id>`, relay `snapUp {snap}` (file channel, fid = id). Delete: `snapDel {ids:[...]}` (1..200, deliver-once, `bad snapDel`; log line `log_snap_del`). The page lists them in the Seen tab ("Ảnh đã chụp", day groups, select mode) and caches thumbs in IndexedDB `kgchat`.
 

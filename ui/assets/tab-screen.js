@@ -151,12 +151,29 @@ scr.pic = (r, nw, nh) => {
   const k = Math.min(r.width / nw, r.height / nh), width = nw * k, height = nh * k;
   return { left: r.left + (r.width - width) / 2, top: r.top + (r.height - height) / 2, width, height };
 };
+// A drag as the phone should repeat it: null = straight enough for a plain swipe, else [x0, y0, x1, y1, ...] with its corners
+// (unlock pattern). pts: [{x, y}] in 0..1 of the picture, asp = height / width. Tested by scripts/check-tap.mjs.
+scr.bend = (pts, asp) => {
+  const far = (p, a, b) => {
+    const dx = b.x - a.x, dy = (b.y - a.y) * asp, px = p.x - a.x, py = (p.y - a.y) * asp, l = dx * dx + dy * dy;
+    const k = l ? Math.min(1, Math.max(0, (px * dx + py * dy) / l)) : 0;
+    return Math.hypot(px - k * dx, py - k * dy);
+  };
+  const cut = (l, eps) => {
+    if (l.length < 3) return l;
+    let m = 0, at = 0; for (let i = 1; i < l.length - 1; i++) { const f = far(l[i], l[0], l[l.length - 1]); if (f > m) { m = f; at = i; } }
+    return m <= eps ? [l[0], l[l.length - 1]] : [...cut(l.slice(0, at + 1), eps).slice(0, -1), ...cut(l.slice(at), eps)];
+  };
+  if (cut(pts, .06).length < 3) return null;   // a thumb's swipe is never quite straight
+  let eps = .015, r = cut(pts, eps); while (r.length > 60) r = cut(pts, eps *= 1.5);
+  return r.flatMap(p => [+p.x.toFixed(4), +p.y.toFixed(4)]);
+};
 // "Show my touches on the kid's screen": this parent's own choice, sent with each tap / swipe
 scr.show = (() => { try { return localStorage.getItem("kg.scrTouch") === "1"; } catch { return false; } })();
 
 async function sendInput(o, show = m => toast("warn|" + m)) {
   if (scr.view || !cur || screenOff()) return false;
-  if (scr.show && (o.type === "tap" || o.type === "long" || o.type === "swipe")) o = { ...o, show: true };
+  if (scr.show && (o.type === "tap" || o.type === "long" || o.type === "swipe" || o.type === "path")) o = { ...o, show: true };
   if (scr.ws && scr.ws.readyState === 1) { try { scr.ws.send(JSON.stringify({ t: "in", i: o })); return true; } catch {} }
   try {
     let r;
@@ -229,21 +246,22 @@ function screenTab(b) {
   // white while dragging, amber while sending, green when the phone answered, red on failure / cancel
   const picR = () => scr.pic(img.getBoundingClientRect(), img.naturalWidth, img.naturalHeight);
   const gst = $("#s-gst"); let gstT = 0;
-  const arrow = (a, z, cls, label = "") => {
+  const arrow = (a, z, cls, label = "", mid = null) => {   // mid: the bent path in between, flat [x, y, ...]
     clearTimeout(gstT); if (!img.src) return;
     const ir = picR(), br = box.getBoundingClientRect();
     const P = f => [ir.left - br.left + f.x * ir.width, ir.top - br.top + f.y * ir.height];
-    const [x1, y1] = P(a), [x2, y2] = P(z), g = Math.atan2(y2 - y1, x2 - x1), h = 16;
+    const via = []; if (mid) for (let i = 0; i < mid.length; i += 2) via.push(P({ x: mid[i], y: mid[i + 1] }));
+    const [x1, y1] = P(a), [x2, y2] = P(z), [xb, yb] = via.length > 1 ? via[via.length - 2] : [x1, y1], g = Math.atan2(y2 - yb, x2 - xb), h = 16;
     const head = d => `${(x2 - h * Math.cos(g + d)).toFixed(1)} ${(y2 - h * Math.sin(g + d)).toFixed(1)}`;
     const tx = Math.min(br.width - 70, Math.max(6, x2 + 10)), ty = Math.min(br.height - 8, Math.max(16, y2 - 12));
     gst.setAttribute("viewBox", `0 0 ${br.width} ${br.height}`); gst.setAttribute("class", "gst " + cls);
-    gst.innerHTML = `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><path d="M${head(.5)}L${x2} ${y2}L${head(-.5)}"/><circle cx="${x1}" cy="${y1}" r="7"/>${label ? `<text x="${tx}" y="${ty}">${esc(label)}</text>` : ""}`;
+    gst.innerHTML = `${via.length ? `<path d="M${via.map(p => p.join(" ")).join("L")}"/>` : `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`}<path d="M${head(.5)}L${x2} ${y2}L${head(-.5)}"/><circle cx="${x1}" cy="${y1}" r="7"/>${label ? `<text x="${tx}" y="${ty}">${esc(label)}</text>` : ""}`;
   };
   const gstClear = (ms = 0) => { clearTimeout(gstT); gstT = setTimeout(() => { gst.innerHTML = ""; gst.setAttribute("class", "gst"); }, ms); };
   const replay = async (o, a, z) => {
-    arrow(a, z, "send", t("swp.sending"));
+    arrow(a, z, "send", t("swp.sending"), o.pts);
     const ok = await sendInput(o);
-    arrow(a, z, ok ? "ok" : "bad", ok ? "" : t("swp.fail")); gstClear(ok ? 1200 : 2500);
+    arrow(a, z, ok ? "ok" : "bad", ok ? "" : t("swp.fail"), o.pts); gstClear(ok ? 1200 : 2500);
   };
   const swOf = k => { const [x1, y1, x2, y2] = SW[k]; return [{ x: x1, y: y1 }, { x: x2, y: y2 }]; };
   $("#s-btns").querySelectorAll("[data-sw]").forEach(x => {
@@ -272,15 +290,17 @@ function screenTab(b) {
   let down = null;
   const frac = (e, r) => ({ x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) });
   const outside = (e, r) => e.clientX < r.left - 4 || e.clientX > r.right + 4 || e.clientY < r.top - 4 || e.clientY > r.bottom + 4;
-  img.addEventListener("pointerdown", e => { if (scr.view || !img.src || screenOff()) return; e.preventDefault(); img.setPointerCapture(e.pointerId); down = { px: e.clientX, py: e.clientY, t: performance.now(), mt: 0, r: picR(), box: img.getBoundingClientRect() }; });
+  const d0 = e => { if (down && down.pts.length < 2000) down.pts.push(frac(e, down.r)); };
+  const bent = d => kidOld("0.9.116") ? null : scr.bend(d.pts, d.r.height / d.r.width);   // an older kid app knows straight swipes only
+  img.addEventListener("pointerdown", e => { if (scr.view || !img.src || screenOff()) return; e.preventDefault(); img.setPointerCapture(e.pointerId); down = { px: e.clientX, py: e.clientY, t: performance.now(), mt: 0, r: picR(), box: img.getBoundingClientRect(), pts: [] }; d0(e); });
   img.addEventListener("contextmenu", e => e.preventDefault());
   img.addEventListener("pointercancel", () => { down = null; gstClear(); });
   img.addEventListener("pointermove", e => {
     if (!down) return; const d = down;
     if (!d.mt) { if (Math.hypot(e.clientX - d.px, e.clientY - d.py) < 12) return; d.mt = performance.now(); }   // speed: first move .. last move (not the hold before or a pause before letting go)
-    d.lt = performance.now();
+    d.lt = performance.now(); d0(e);
     const a = frac({ clientX: d.px, clientY: d.py }, d.r), z = frac(e, d.r);
-    outside(e, d.box) ? arrow(a, z, "cancel", t("swp.cancel")) : arrow(a, z, "drag", t("swp.release"));
+    outside(e, d.box) ? arrow(a, z, "cancel", t("swp.cancel")) : arrow(a, z, "drag", t("swp.release"), bent(d));
   });
   img.addEventListener("pointerup", e => {
     if (!down) return; const d = down; down = null;
@@ -293,7 +313,13 @@ function screenTab(b) {
       const dot = document.createElement("div"); dot.className = "tap"; const br = box.getBoundingClientRect();
       dot.style.left = (d.r.left - br.left + a.x * d.r.width) + "px"; dot.style.top = (d.r.top - br.top + a.y * d.r.height) + "px"; box.appendChild(dot); setTimeout(() => dot.remove(), 1000);   // exactly the point that is sent
       sendInput({ type: dur > 500 ? "long" : "tap", x: +a.x.toFixed(4), y: +a.y.toFixed(4) });
-    } else replay({ type: "swipe", x1: +a.x.toFixed(4), y1: +a.y.toFixed(4), x2: +z.x.toFixed(4), y2: +z.y.toFixed(4), ms: Math.round(Math.min(3000, Math.max(80, (d.lt || now) - (d.mt || d.t)))) }, a, z);
+      return;
+    }
+    d.pts.push(z);
+    const pts = bent(d), took = (d.lt || now) - (d.mt || d.t);
+    // slow enough for a lock pattern to see every dot
+    if (pts) replay({ type: "path", pts, ms: Math.round(Math.min(5000, Math.max(120 * pts.length / 2, took))) }, a, z);
+    else replay({ type: "swipe", x1: +a.x.toFixed(4), y1: +a.y.toFixed(4), x2: +z.x.toFixed(4), y2: +z.y.toFixed(4), ms: Math.round(Math.min(3000, Math.max(80, took))) }, a, z);
   });
   screenStart();
 }

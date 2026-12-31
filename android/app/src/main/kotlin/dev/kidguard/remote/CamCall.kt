@@ -94,7 +94,7 @@ object CamCall {
         if (!Shot.canUse(g, back)) return "no such camera"
         if (!noticeVisible(g)) return "notice blocked"   // the child must be able to see that the camera is on
         // without Device Owner the camera needs a visible moment (CamActivity): a dark screen has none
-        if (!owner(g) && g.getSystemService(PowerManager::class.java)?.isInteractive != true) return "screen off"
+        if (!owner(g) && !Wake.lit(g)) return "screen off"
         return null
     }
 

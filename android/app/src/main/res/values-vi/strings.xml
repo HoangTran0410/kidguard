@@ -242,6 +242,8 @@
     <string name="log_ring_stopped">Đã tắt chuông trên máy</string>
     <string name="ch_viewing">Đang xem màn hình</string>
     <string name="log_control">Bố mẹ điều khiển từ xa</string>
+    <string name="lockview_note">Màn khoá, KidGuard vẽ lại vì Android che</string>
+    <string name="lockview_none">Android che màn khoá và không cho đọc phím.</string>
     <string name="notice_control">Bố mẹ đang điều khiển máy</string>
 
     <!-- Remote access (Ts) -->

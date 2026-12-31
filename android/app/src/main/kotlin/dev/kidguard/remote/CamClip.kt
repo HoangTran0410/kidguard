@@ -78,7 +78,7 @@ object CamClip {
             snd = g.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             if (!Shot.canUse(g, back)) return Result(null, "no such camera", false)
             if (!CamCall.noticeVisible(g)) return Result(null, "notice blocked", false)
-            if (!owner(g) && g.getSystemService(PowerManager::class.java)?.isInteractive != true) return Result(null, "screen off", false)
+            if (!owner(g) && !Wake.lit(g)) return Result(null, "screen off", false)
             wl = runCatching {
                 g.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kidguard:clip").apply { setReferenceCounted(false); acquire(n * 1000L + 60_000) }
             }.getOrNull()

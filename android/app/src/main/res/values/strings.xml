@@ -248,6 +248,8 @@
     <string name="log_ring_stopped">Ringing stopped on the phone</string>
     <string name="ch_viewing">Screen viewing</string>
     <string name="log_control">Parent took remote control</string>
+    <string name="lockview_note">Lock screen, redrawn because Android hides it</string>
+    <string name="lockview_none">Android hides this lock screen and its keys.</string>
     <string name="notice_control">Your parent is controlling the phone</string>
 
     <!-- Remote access (Ts) -->
