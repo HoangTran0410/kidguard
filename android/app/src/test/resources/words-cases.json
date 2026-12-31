@@ -1,0 +1,20 @@
+[
+ {"lang":"vi","who":"mẹ","by":"con","in":"Bố mẹ đã đồng ý yêu cầu của con","out":"Con đã đồng ý yêu cầu của mẹ"},
+ {"lang":"vi","who":"mẹ","by":"con","in":"Con đã đọc","out":"Mẹ đã đọc"},
+ {"lang":"vi","who":"mẹ","by":"con","in":"Máy con đang mất kết nối","out":"Máy mẹ đang mất kết nối"},
+ {"lang":"vi","who":"bà","by":"con cháu","in":"Nhắn bố mẹ: BỐ MẸ gọi CON","out":"Nhắn con cháu: CON CHÁU gọi BÀ"},
+ {"lang":"vi","who":"bà Năm","by":"cháu","in":"con con, <b>con</b>, %1$s con {0}","out":"bà Năm bà Năm, <b>bà Năm</b>, %1$s bà Năm {0}"},
+ {"lang":"vi","who":"mẹ","by":"con","in":"còn 5 phút, cồn cào, contact, icon","out":"còn 5 phút, cồn cào, contact, icon"},
+ {"lang":"vi","who":"mẹ","by":"con","in":"Các con đang ở đâu, {0} con, 2 bé, %d con","out":"Các con đang ở đâu, {0} con, 2 bé, %d con"},
+ {"lang":"vi","who":"mẹ","by":"con","in":"Bé tắt Trợ năng trên máy của bé","out":"Mẹ tắt Trợ năng trên máy của mẹ"},
+ {"lang":"vi","who":"mẹ","by":"con","in":"Mở trang phụ huynh. Phụ huynh nhờ con bật. KidGuard Phụ huynh","out":"Mở trang quản lý. Người quản lý nhờ mẹ bật. KidGuard Phụ huynh"},
+ {"lang":"vi","who":"ông","by":"","in":"Bố mẹ nhắn con","out":"Bố mẹ nhắn ông"},
+ {"lang":"vi","who":"","by":"cô","in":"Bố mẹ nhắn con","out":"Cô nhắn con"},
+ {"lang":"vi","who":"","by":"","in":"Bố mẹ nhắn con, bé, phụ huynh","out":"Bố mẹ nhắn con, bé, phụ huynh"},
+ {"lang":"en","who":"mẹ","by":"con","in":"Your parents can't see the kid's phone","out":"Your family can't see the managed phone"},
+ {"lang":"en","who":"mẹ","by":"con","in":"Your child's phone: the child sees it, a parent does not","out":"The managed phone: the user sees it, a manager does not"},
+ {"lang":"en","who":"mẹ","by":"con","in":"KidGuard Parent, parent page, 2 kids","out":"KidGuard Parent, manager page, 2 users"},
+ {"lang":"en","who":"","by":"","in":"Your parents and the kid","out":"Your parents and the kid"},
+ {"lang":"vi","who":"mẹ","by":"con","in":"Bé (6–10 tuổi). Nhập PIN phụ huynh trong app phụ huynh","out":"Bé (6–10 tuổi). Nhập PIN quản lý trong app quản lý"},
+ {"lang":"vi","who":"mẹ","by":"con","in":"Chặn cả trang con: chặn youtube.com. Trang của con, chép từ bé khác, đổi sang con khác","out":"Chặn cả trang con: chặn youtube.com. Trang của mẹ, chép từ bé khác, đổi sang con khác"}
+]

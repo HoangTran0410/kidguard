@@ -436,11 +436,11 @@ object TgLogic {
     )
 
     fun s(lang: String, key: String, vararg a: Any?): String {
-        val f = (if (lang == "en") EN else VI)[key] ?: EN[key] ?: key
+        val f = Words.cur.swap(lang, (if (lang == "en") EN else VI)[key] ?: EN[key] ?: key)
         return if (a.isEmpty()) f else String.format(java.util.Locale.ROOT, f, *a)
     }
     /** A reason from the phone as a sentence in [lang]; "capture failed (5)" matches "capture failed"; unknown = as is. */
-    fun err(lang: String, why: String): String { val m = if (lang == "en") EN else VI; return m["e.$why"] ?: m["e." + why.substringBefore(" (")] ?: why }
+    fun err(lang: String, why: String): String { val m = if (lang == "en") EN else VI; return (m["e.$why"] ?: m["e." + why.substringBefore(" (")])?.let { Words.cur.swap(lang, it) } ?: why }
 
     /** Typed commands that change something on the phone (the rest only read). Too old ones are not run ([tooOld]). */
     private val READ_ONLY = setOf("start", "help", "menu", "lang", "status", "apps", "events", "files", "code", "requests", "quiet", "digest", "notif", "report")
@@ -555,7 +555,7 @@ object TgLogic {
     /** A reply-keyboard label (either language) -> its command; null = plain text. */
     fun fromButton(text: String?): Cmd? {
         val t = text?.trim() ?: return null
-        val k = KB.flatten().firstOrNull { k -> t == s("vi", "b.$k") || t == s("en", "b.$k") } ?: return null
+        val k = KB.flatten().firstOrNull { k -> t == s("vi", "b.$k") || t == s("en", "b.$k") || t == VI["b.$k"] || t == EN["b.$k"] } ?: return null
         return Cmd(k, emptyList(), "")
     }
     /** "c:bonus 30" -> Cmd("bonus", ["30"]) (callback data never has the slash). */

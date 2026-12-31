@@ -43,8 +43,15 @@ object Lang {
         return true
     }
 
-    /** Android 8-12 with a language chosen: [base]'s resources in that language. Null = use the normal ones. */
+    /** What getResources() answers: the chosen language + this phone's forms of address ([Words]). Null = use the normal ones. */
     fun res(base: Context?): Resources? {
+        val r = langRes(base)
+        if (base == null || !Words.cur.on) return r
+        return WordsRes.of(r ?: base.resources)
+    }
+
+    /** Android 8-12 with a language chosen: [base]'s resources in that language. Null = use the normal ones. */
+    private fun langRes(base: Context?): Resources? {
         if (base == null || Build.VERSION.SDK_INT >= 33) return null
         val c = stored(base)
         if (c.isEmpty()) return null
@@ -56,7 +63,8 @@ object Lang {
     }
 
     /** For Activity.attachBaseContext: [base] in the chosen language (Android 8-12), else [base] as it is. */
-    fun wrap(base: Context): Context {
+    fun wrap(base: Context): Context { val c = langWrap(base); return if (Words.cur.on) WordsCtx(c) else c }
+    private fun langWrap(base: Context): Context {
         if (Build.VERSION.SDK_INT >= 33) return base
         val c = stored(base)
         if (c.isEmpty()) return base
@@ -67,5 +75,6 @@ object Lang {
 /** Application: applicationContext (Store, Update, Ts, SelfSetup, ResTr...) answers in the chosen language. */
 class App : Application() {
     override fun getResources(): Resources = Lang.res(baseContext) ?: super.getResources()
-    override fun onCreate() { super.onCreate(); Support.watchCrashes(this); CrashGuard.install(this); Support.sendCrash(this); runCatching { NavGest.boot(this) } }   // process (re)start after a kill: 3-button bar back until Acc connects   // last crash of any thread: a support report + census
+    override fun onCreate() { super.onCreate(); if (!Flavor.HOME) runCatching { Store.of(this).rules }   // forms of address (Words.cur) before the first screen asks for a text
+        Support.watchCrashes(this); CrashGuard.install(this); Support.sendCrash(this); runCatching { NavGest.boot(this) } }   // process (re)start after a kill: 3-button bar back until Acc connects   // last crash of any thread: a support report + census
 }

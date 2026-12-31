@@ -863,8 +863,10 @@ class MainActivity : Activity() {
         return true
     }
 
+    private var words = Words.cur   // forms of address the screen was built with
     private fun refresh() {
         val s = Store.of(this)
+        if (s.baseRules.words != words) { words = Words.cur; recreate(); return }   // the resources were taken at attach
         if (showReleased(s)) return
         val owner = Policy.isOwner(this)
         val usage = Usage.granted(this)

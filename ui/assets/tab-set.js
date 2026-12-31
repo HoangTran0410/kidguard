@@ -328,6 +328,12 @@ function setTab(b) {
     <h2 style="margin-top:18px">${ic("octagon-x")} ${t("rel.h")}</h2><p class="mute">${t("rel.p")}</p>
     <button id="release" class="bad">${ic("octagon-x")} ${t("rel.btn")}</button>`);
   const nameP = { id: "s-name", icn: "user", title: t("set.name"), chip: null, body: `<div class="row"><input id="f-name" class="sp" aria-label="${esc(t("set.name"))}" value="${esc(cur.name)}"><button id="saveName">${ic("save")} ${t("save")}</button></div>` };
+  const wo = edit.words;
+  const wordsP = { id: "s-words", icn: "message-square", title: t("wo.h"), chip: null, body: `<div id="wo-b"><p class="mute">${t("wo.p")}</p>
+    <div class="chips" role="group" aria-label="${esc(t("wo.who"))}">${t("wo.pre").map(([n, w, m]) => `<button type="button" data-wo="${esc(w + "|" + m)}" aria-pressed="${w === wo.who && m === wo.by}" class="${w === wo.who && m === wo.by ? "pri" : ""}">${esc(n)}</button>`).join("")}</div>
+    <label for="wo-w" style="display:block;margin-top:12px">${t("wo.who")}</label><input id="wo-w" maxlength="16" autocomplete="off" style="width:100%;margin-top:6px" placeholder="con" value="${esc(wo.who)}">
+    <label for="wo-m" style="display:block;margin-top:12px">${t("wo.by")}</label><input id="wo-m" maxlength="16" autocomplete="off" style="width:100%;margin-top:6px" placeholder="bố mẹ" value="${esc(wo.by)}">
+    <p style="margin-top:12px"><b>${t("wo.ex")}</b><br>${t("wo.exs").map(x => esc(t.sw(x))).join("<br>")}</p></div>` };
   const keepP = APP ? { id: "s-keep", icn: "history", title: t("keep.h"), chip: null, body: `<select id="f-days" aria-label="${esc(t("keep.h"))}">${["0", "30", "90", "365"].map(v => `<option value="${v}" ${String(kgCall("getHistoryDays") || "0") === v ? "selected" : ""}>${+v ? t("days", +v) : t("noLimitC")}</option>`).join("")}</select>
     <p class="mute">${t("keep.p")}</p>` } : null;
   const redoP = { id: "s-redo", icn: "sparkles", title: t("wz.redo"), chip: null, body: `<p class="mute">${t("wz.redoP")}</p><button type="button" id="wizRedo">${ic("refresh-cw")} ${t("wz.redoGo")}</button>` };
@@ -338,7 +344,7 @@ function setTab(b) {
   ${phone ? `<div class="sec">${t("sec.kid")}</div><div class="list sgl">${M.kid}${sysP}</div>${M.track}` : ""}
   ${secGrp(t("set.security"), [secMix("s-sec", "key-round", t("mx.sec"), t("mx.secD"), [pinP, S.totp], pinP.chip), pairedP])}
   ${secGrp(t("set.conn"), [secMix("s-remote", "route", t("mx.remote"), t("mx.remoteD"), [tsCard(lan), relayP]), tgHtml(), watchCard(), aiCard()], "awaySec", lan ? `<p class="mute" style="margin:0 4px 10px">${t("away.cmp")}</p>` : "")}
-  ${secGrp(phone ? t("sec.setup") : t("sec.kid"), [secMix("s-kid", "user", t("mx.kid"), t("mx.kidD"), [nameP, keepP, rx.part(), redoP, a2P], null), featCard(), hd.card(), updCard(), phone ? null : sysP, secMix("s-adv", "code", t("mx.adv"), t("mx.advD"), [devCard(), shCard()], null)])}
+  ${secGrp(phone ? t("sec.setup") : t("sec.kid"), [secMix("s-kid", "user", t("mx.kid"), t("mx.kidD"), [nameP, wordsP, keepP, rx.part(), redoP, a2P], null), featCard(), hd.card(), updCard(), phone ? null : sysP, secMix("s-adv", "code", t("mx.adv"), t("mx.advD"), [devCard(), shCard()], null)])}
   ${phone ? M.general : ""}
   <div class="dz" style="margin-top:22px">${secGrp("", [dangerP])}</div>
   </div>`;
@@ -370,6 +376,9 @@ function setTab(b) {
   sysDraw();
   if (APP) $("#f-days").onchange = e => kgCall("setHistoryDays", e.target.value);
   rx.wire();
+  const woSet = (who, by) => { edit.words = { who: t.word(who, "con"), by: t.word(by, "bố mẹ") }; changed(); lastSig = ""; render(); };
+  b.querySelectorAll("[data-wo]").forEach(x => x.onclick = () => woSet(...x.dataset.wo.split("|")));
+  $("#wo-w").onchange = $("#wo-m").onchange = () => woSet($("#wo-w").value, $("#wo-m").value);
   $("#saveName").onclick = () => { cur.name = $("#f-name").value || t("kid"); save(kids); render(); };
   // saved right away (not the 0.5 s debounce) so the button can show sending -> saved / failed
   // forgot the PIN: the new one applies after 24 h, every parent is alerted now, the old PIN anywhere cancels it (CmdGate)
@@ -724,7 +733,7 @@ function bindCopy() {
 // whole object: the source's rules + this kid's own live / per-phone keys (KEEP). No PIN, no token in the file.
 const rx = (() => {
   const KEEP = ["rev", "pin", "pinSet", "pinHash", "pinSalt", "name", "mode", "watch", "frpIds", "tsKeep", "pausedUntil", "bonus", "oneMore",
-    "safeDnsPauseUntil", "vpnPause", "accPause", "devPause", "tcpPause", "passUntil", "lostOn", "lostMsg", "lostPhone", "lostLock", "lostRing"];
+    "safeDnsPauseUntil", "vpnPause", "accPause", "devPause", "tcpPause", "passUntil", "lostOn", "lostMsg", "lostPhone", "lostLock", "lostRing", "words"];
   const clean = r => { const o = structuredClone(r); for (const x of KEEP) delete o[x]; return o; };
   const others = () => kids.filter(k => k !== cur && !(k.id === cur.id && k.via === cur.via));
   function part() {

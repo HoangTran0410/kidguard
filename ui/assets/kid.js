@@ -256,6 +256,7 @@ document.addEventListener("change", confirmGate, true);
 // ui = element ids (a card id disables the whole card) shown disabled with the note + "Update the kid's phone".
 // New relay command or rule key ⇒ add it here: scripts/check-need.mjs fails otherwise (CI + build.sh).
 const NEED = [
+  { v: "0.9.115", rule: ["words"], ui: ["wo-b"] },   // forms of address (Settings > This phone)
   { v: "0.9.112", ui: ["s-show"] },   // input `show`: taps / swipes drawn on the kid's screen
   { v: "0.9.109", cmd: ["appOpen"] },   // open an app on the kid's screen (app sheet)
   { v: "0.9.97", cmd: ["adbAsk"] },

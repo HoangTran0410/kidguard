@@ -33,3 +33,7 @@ popups, website). Goal: **understood at a glance**, by a parent in a hurry or a 
 | tự bật lại | comes back by itself | tự khôi phục |
 | chặn | block | cấm, khoá (khoá = lock screen/PIN) |
 | app | app | ứng dụng (except formal headings) |
+
+**Forms of address (0.9.115).** "con", "bé", "bố mẹ", "phụ huynh" are exchanged per phone (rule `words`: "mẹ" / "con"), so
+write exactly these words, never "cha mẹ", "ba mẹ", "các cháu". A new phrase where "con" is not the person ("trang con")
+needs an exception + a case in `words-cases.json`; read the result with `node scripts/check-words.mjs --dump mẹ con`.

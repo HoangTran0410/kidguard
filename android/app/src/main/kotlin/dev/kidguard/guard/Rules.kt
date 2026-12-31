@@ -222,6 +222,7 @@ data class Rules(
     val lockMsg: String = "",                // v0.9.7 lock-screen owner info (owner only), Notes.MSG_MAX
     val lockContact: String = "",
     val blockNote: String = "",              // v0.9.7 parent note on the block message, Notes.NOTE_MAX
+    val words: Words = Words(),              // 0.9.115 forms of address on this phone
     val launcher: LauncherRule = LauncherRule(), // v0.9.9 kid launcher (HomeActivity), owner only
     val kidClean: Boolean = false,           // the child may tap "Dọn dẹp" on the main screen (Policy.clearCaches only, KidClean)
     val monitor: Boolean = false,            // "monitor only": measure + report, never suspend / bounce / grey out; decide() still runs (state.wouldBlock)
@@ -281,7 +282,7 @@ data class Rules(
         .put("hidden", JSONArray(hidden.sorted()))
         .put("groups", JSONArray().apply { groups.forEach { put(it.toJson()) } }).put("unlockMin", unlockMin).put("calls", calls.toJson())
         .put("windDown", JSONObject().put("gray", windGray).put("min", windMin).put("nudge", windNudge))
-        .put("lockInfo", JSONObject().put("msg", lockMsg).put("contact", lockContact)).put("blockNote", blockNote)
+        .put("lockInfo", JSONObject().put("msg", lockMsg).put("contact", lockContact)).put("blockNote", blockNote).put("words", words.toJson())
         .put("launcher", launcher.toJson()).put("monitor", monitor).put("kidClean", kidClean)
         .put("passUntil", passUntil).put("bedByDay", JSONArray(bedByDay)).put("oneMore", oneMore)
         .put("lostOn", lostOn).put("lostMsg", lostMsg).put("lostPhone", lostPhone).put("lostLock", lostLock).put("lostRing", lostRing).put("watchApps", JSONArray(watchApps.sorted())).put("unusualAlert", unusualAlert).put("urgentOpen", urgentOpen).put("speedAlert", speedAlert)
@@ -374,6 +375,7 @@ data class Rules(
                 lockMsg = Notes.clean(o.optJSONObject("lockInfo")?.optString("msg", "") ?: "", Notes.MSG_MAX),
                 lockContact = Notes.clean(o.optJSONObject("lockInfo")?.optString("contact", "") ?: "", Notes.MSG_MAX),
                 blockNote = Notes.clean(o.optString("blockNote", ""), Notes.NOTE_MAX),
+                words = Words.fromJson(o.optJSONObject("words")),
                 launcher = LauncherRule.fromJson(o.optJSONObject("launcher")),
                 monitor = o.optBoolean("monitor", false),
                 kidClean = o.optBoolean("kidClean", false),

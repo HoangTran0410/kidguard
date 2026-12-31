@@ -2012,3 +2012,13 @@ mechanism for: a parent message that should not take the whole screen, a note th
   Video: muted, tap to play/pause, no autoplay sound. Media box keeps the note's size limits.
 - Kid home (owner): quick create/manage from the launcher (menu / control center -> `NoteActivity` list; Today notes card "Ghim lên màn hình").
 - Home flavor: kid's own notes work if the accessibility service exists there; else the list lives in the launcher only.
+
+## v0.9.115: forms of address (rule `words`)
+```jsonc
+{ "words": { "who": "mẹ", "by": "con" } }   // letters + single spaces, <= 16 chars; "" = default ("con" / "bố mẹ")
+```
+- `who` = the person holding the phone, `by` = the people managing it. The phone and the page exchange the words in their
+  own text templates (`K/guard/Words.kt`, `t.sw` in `ui/assets/core.js`, same cases: `words-cases.json`); names, messages
+  and anything a person typed are never changed. English uses neutral words (user / manager / family).
+- Per phone, so "copy rules" (page) keeps the target's own `words`. Not covered: watch apps, texts the system reads from
+  the manifest, texts already stored (log).

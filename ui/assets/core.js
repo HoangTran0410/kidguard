@@ -9,8 +9,33 @@ const hasT = k => k in L[lang];
 function t(k, ...a) {
   let v = L[lang][k] ?? k;
   if (v && typeof v === "object" && !Array.isArray(v)) { let p = "other"; try { p = new Intl.PluralRules(lang).select(+a[0]); } catch {} v = v[p] ?? v.other; }
+  if (edit && edit.words && !k.startsWith("wo.")) v = Array.isArray(v) ? v.map(x => typeof x === "string" ? t.sw(x) : x) : typeof v === "string" ? t.sw(v) : v;
   return typeof v === "string" ? v.replace(/\{(\d)\}/g, (m, i) => a[i] ?? "") : v;
 }
+// Forms of address of the open phone (rule `words`: who holds it, who manages it; "" = con / bố mẹ). The texts are written
+// for a child; the words are exchanged in the template, before names and messages go in. Same rules as K/guard/Words.kt:
+// scripts/check-words.mjs runs the same cases on this one. No lookbehind: Safari < 16.4 can't parse it.
+t.EN = { "your child's phone": "the managed phone", "your kid's phone": "the managed phone", "child's phone": "managed phone", "kid's phone": "managed phone", "kids' phones": "managed phones",
+  "your child's": "the user's", "your kid's": "the user's", "your child": "the user", "your kid": "the user", "your parents are": "your family is", "your parents have": "your family has", "your parents": "your family", "your parent": "your family",
+  "child's": "user's", "kid's": "user's", children: "users", child: "user", kids: "users", kid: "user", "parent's": "manager's", "parents'": "managers'", parents: "managers", parent: "manager" };
+t.re = { vi: /(^|[^\p{L}\p{N}])(bố mẹ|phụ huynh|con|bé)(?![\p{L}\p{N}]| (?:\(\d|khác))/giu, en: new RegExp("(^|[^\\p{L}\\p{N}])(" + Object.keys(t.EN).join("|") + ")(?![\\p{L}\\p{N}])", "giu") };
+t.memo = new Map();
+t.sw = (s, w = edit && edit.words, lg = lang) => {
+  if (!s || !w || !(w.who || w.by)) return s;
+  const key = lg + "|" + w.who + "|" + w.by + "|" + s, had = t.memo.get(key); if (had !== undefined) return had;
+  const out = s.replace(t.re[lg === "vi" ? "vi" : "en"], (m, pre, x, at) => {
+    const k = x.toLowerCase(), bef = s.slice(0, at + pre.length), b = ((/([\p{L}\p{N}]+) $/u.exec(bef.slice(-14)) || [])[1] || "").toLowerCase();
+    let to;
+    if (lg !== "vi") to = k.startsWith("parent") && b === "kidguard" ? x : t.EN[k];
+    else if (k === "bố mẹ") to = w.by || x;
+    else if (k === "phụ huynh") to = b === "kidguard" ? x : ["trang", "app", "pin", "máy"].includes(b) ? "quản lý" : "người quản lý";
+    else to = !w.who || ["các", "mọi", "mỗi", "nhiều", "những", "vài", "từng", "chọn", "chưa", "trang"].includes(b) || /^\d+$/.test(b) || /(\{\d\}|%(\d\$)?d) $/.test(bef) ? x : w.who;
+    if (to === x) return m;
+    return pre + (x.length > 1 && x === x.toUpperCase() ? to.toUpperCase() : x[0] !== x[0].toLowerCase() ? to[0].toUpperCase() + to.slice(1) : to);
+  });
+  t.memo.set(key, out); return out;
+};
+t.word = (s, dflt) => { s = String(s || "").replace(/[^\p{L} ]/gu, "").replace(/ +/g, " ").trim().slice(0, 16).trim(); return s.toLowerCase() === dflt ? "" : s; };
 const tc = (pre, code, dflt) => hasT(pre + code) ? t(pre + code) : dflt;   // a code from the phone -> its text, unknown codes as given (or dflt)
 const langSel = (id = "lang") => `<select id="${id}" class="lang" aria-label="${esc(t("lang"))}">${LANGS.map(([v, n]) => `<option value="${v}" ${v === lang ? "selected" : ""}>${n}</option>`).join("")}</select>`;
 function applyLang() {
@@ -143,6 +168,7 @@ function norm(e) {
   const wd = e.windDown || {}, li = e.lockInfo || {};   // v0.9.7
   e.windDown = { gray: !!wd.gray, min: WD_STEPS.includes(+wd.min) ? +wd.min : 30, nudge: !!wd.nudge };
   e.lockInfo = { msg: String(li.msg || ""), contact: String(li.contact || "") }; e.blockNote = String(e.blockNote || "");
+  e.words = { who: t.word(e.words && e.words.who, "con"), by: t.word(e.words && e.words.by, "bố mẹ") };   // 0.9.115 forms of address
   const la = e.launcher || {};   // v0.9.9 kid launcher
   e.launcher = { on: !!la.on, settings: !!la.settings, notes: la.notes !== false, lockCustom: !!la.lockCustom, shade: !!la.shade, style: ["", "be", "teen", "gon"].includes(la.style) ? la.style : "" };
   return e;

@@ -25,8 +25,8 @@
     <string name="ev_sos">%1$s bấm SOS lúc %2$s</string>
     <string name="ev_offline">Máy của %1$s offline từ %2$s</string>
     <string name="ev_request_app">%1$s xin mở %2$s</string>
-    <string name="ev_unpaired">Máy của %1$s không nhận app này nữa. Ghép lại bằng mã trên máy con.</string>
-    <string name="ev_unpaired_relay">Máy của %1$s không nhận app này nữa. Thêm lại bằng link mới từ máy con.</string>
+    <string name="ev_unpaired">Máy của %1$s không nhận app này nữa. Ghép lại bằng mã trên máy đó.</string>
+    <string name="ev_unpaired_relay">Máy của %1$s không nhận app này nữa. Thêm lại bằng link mới từ máy đó.</string>
     <string name="ev_acc_off">%1$s đã tắt Trợ năng của KidGuard: app không bị chặn nữa</string>
     <string name="act_grant">+%1$d phút</string>
     <string name="act_decline">Từ chối</string>
@@ -38,10 +38,10 @@
         <item quantity="other">Đã cho thêm %1$d phút</item>
     </plurals>
     <plurals name="ans_queued">
-        <item quantity="other">Đã gửi +%1$d phút, có hiệu lực khi máy con có mạng</item>
+        <item quantity="other">Đã gửi +%1$d phút, có hiệu lực khi máy kia có mạng</item>
     </plurals>
     <plurals name="ans_half">
-        <item quantity="other">Đã cộng %1$d phút, đang báo con. Đừng cho thêm trên trang</item>
+        <item quantity="other">Đã cộng %1$d phút, đang báo sang máy kia. Đừng cho thêm trên trang</item>
     </plurals>
     <string name="ans_declined">Đã từ chối</string>
     <string name="ans_already">Yêu cầu này đã được trả lời rồi</string>
@@ -51,8 +51,8 @@
     <string name="files_nopicker">Không mở được trình chọn file</string>
     <string name="act_approve">Cho mở</string>
     <string name="ans_approved">Đã cho mở</string>
-    <string name="ans_approved_queued">Đã cho mở, áp dụng khi máy con online</string>
-    <string name="ans_half_app">Đã cho mở, đang báo cho con. Đừng bấm lại</string>
+    <string name="ans_approved_queued">Đã cho mở, áp dụng khi máy kia online</string>
+    <string name="ans_half_app">Đã cho mở, đang báo sang máy kia. Đừng bấm lại</string>
     <string name="test_title">Thông báo thử</string>
     <string name="test_text">Hoạt động tốt: cảnh báo từ máy con sẽ hiện như thế này.</string>
     <string name="scan_fail">Máy này không có trình quét (cần Google Play services). Hãy gõ địa chỉ hoặc dán link.</string>

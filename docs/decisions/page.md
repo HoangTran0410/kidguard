@@ -3,6 +3,7 @@
 Index and the rule for adding lines: `README.md`.
 
 ## Decided
+- 2026-12-31 (owner: "quản lý bố mẹ mà hiện 'con đã đọc' thì kỳ"; any phone) Cause: every text was written for a child. Forms of address per phone (rule `words`): one whole-word swap on the template at the text gates (`t()` on the page, `WordsRes` behind `Lang.res/wrap` in the kid app, `TgLogic.s`), not a second set of ~800 strings, not placeholders in each. "các con", "2 bé", "trang con", "con khác" are left alone. No regex lookbehind on the page (Safari < 16.4). Texts for all phones at once (parent-app notifications, relay push) use neutral words. Watch apps not done. Tests: `WordsTest.kt` + `scripts/check-words.mjs`, same cases.
 - (2026-11-17, owner "3 bản UI lệch nhau") UI pack: the page is a signed zip (`scripts/ui-pack.mjs` -> Pages `website/ui/`) that the phone + parent app download and serve instead of the bundled page (`android/shared/UiPack.kt`, protocol "UI pack", flow `remote.md` 2.9b). Critique of the first design, and what changed because of it:
   - Ed25519 -> **ECDSA P-256 / SHA-256**: `java.security` has Ed25519 only from API 33 (minSdk 26); P-256 exists on every API and in Node `crypto` (DER signature both sides).
   - Code from the network runs with the LAN/relay tokens and the parent app's `KGApp` bridge = same trust as an APK: signature check is mandatory (a hijacked Pages account alone cannot push code), https only, no redirects, size caps, only whitelisted file names, every file hash checked, `ver` recomputed from the hashes (a manifest cannot lie about its content).

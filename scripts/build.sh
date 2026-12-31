@@ -21,6 +21,7 @@ fi
 # UI pack signing keys (never committed): make them once, before the build bakes their public halves into the apps
 [ -n "${CI:-}" ] || node scripts/ui-pack.mjs --init
 node scripts/check-select.mjs   # select-by-date rules of the page = SelLogic.kt
+node scripts/check-words.mjs   # forms of address: same cases as WordsTest.kt
 node scripts/check-tap.mjs   # a remote tap lands where the parent pressed
 node scripts/check-rtc.mjs   # a listen / call leaves without waiting for a dead STUN server
 node scripts/check-search.mjs   # every page section must be findable in the feature search

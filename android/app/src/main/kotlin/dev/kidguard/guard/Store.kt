@@ -63,7 +63,7 @@ class Store private constructor(private val app: Context) {
             // parsed once per stored string: Rules is immutable, and the launcher + Guard read it many times a minute
             // (1-5 ms of JSON per read on an Oppo A5s)
             val raw = p.getString("rules", null)
-            if (raw == rulesRaw) rulesObj?.let { return it }
+            if (raw == rulesRaw) rulesObj?.let { Words.cur = it.words; return it }
             val parsed = raw?.let { runCatching { Rules.fromJson(JSONObject(it)) }.getOrNull() }
             if (parsed == null && raw != null) {
                 // unreadable (a torn write): the last readable copy, not "no limits" (audit L3); the parents hear of it
@@ -71,9 +71,9 @@ class Store private constructor(private val app: Context) {
                 if (raw != rulesBad) { rulesBad = raw; runCatching { event("tamper", if (good != null) R.string.ev_rules_bad_restored else R.string.ev_rules_bad) } }
                 if (good != null) { p.edit().putString("rules", p.getString("rulesGood", null)).apply(); rulesRaw = null; rulesObj = null; return good }
             }
-            return (parsed ?: Rules()).also { rulesRaw = raw; rulesObj = it }
+            return (parsed ?: Rules()).also { rulesRaw = raw; rulesObj = it; Words.cur = it.words }
         }
-        set(v) { val j = v.toJson(persist = true).toString(); p.edit().putString("rules", j).putString("rulesGood", j).apply() }
+        set(v) { val j = v.toJson(persist = true).toString(); p.edit().putString("rules", j).putString("rulesGood", j).apply(); Words.cur = v.words }
     private var rulesBad: String? = null
 
     /** Tokens of paired parent browsers. Kept as sha256, the token itself only lives in the parent's browser. */
