@@ -86,6 +86,7 @@ object Files {
                 if (e == null) err(code, when (code) { "too big" -> 413; "no space", "quota" -> 507; "failed" -> 500; else -> 400 })
                 else Res.json(JSONObject().put("file", e.toJson()).toString())
             }
+            seg == "zip" && r.method == "GET" -> HistZip.lan(c, r.query)   // photos + files as .zip parts
             !FilesLogic.isId(seg) -> err("not found", 404)
             r.method == "GET" && r.query["thumb"] == "1" -> thumbRes(c, seg)
             r.method == "GET" -> download(c, seg)

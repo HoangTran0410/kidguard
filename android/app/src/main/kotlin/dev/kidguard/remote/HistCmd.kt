@@ -28,6 +28,7 @@ object HistCmd {
     }
 
     fun export(g: Context, c: JSONObject): String {
+        if (c.optString("fmt") == "zip") return HistZip.relay(g, c)
         val fid = c.optString("fid")
         if (!FilesLogic.isId(fid)) return "bad fid"
         val kinds = kindsOf(c, HistLogic.EXPORT_KINDS) ?: return "bad kinds"

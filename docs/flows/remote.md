@@ -219,6 +219,7 @@ One helper per UI shape; ids, `data-*` attributes and class names stay the same 
 | Need | Helper | File |
 |---|---|---|
 | Saved history card (sizes, clear, export, import) + Vị trí any-day calendar | `hd` object (`hd.card`, `hd.where`, `hd.exp`, `hd.imp`), state `hist`, kid >= 0.9.83; protocol "History storage" | `UI/hist-data.js` |
+| Photos + files as .zip (same card) | `hd.zip` -> LAN `/api/files/zip`, relay `histExport {fmt:"zip", part}`, kid >= 0.9.118; protocol "Photos and files as .zip" | `UI/hist-data.js`, `K/remote/HistZip.kt` |
 | Day / date picker (calendar popover, counts, prev/next) | `dayBtn(id, {sel, onPick, days \| min+max, counts, nav})` + `dpBind(root)`; never `<input type=date>` | `UI/tab-where.js` |
 | Empty state (icon tile + text) | `emptyBox(icon, html)` | `UI/core.js` |
 | Banner `.alert` (warn / bad / ok / info) | `alertBox(kind, icon, html, style?)` | `UI/core.js` |

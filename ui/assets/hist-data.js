@@ -11,7 +11,7 @@ const hd = {
   td: null,   // Location tab (per kid): { k, days: {day: {n, km}}, pts: {day: [points]}, busy, bad: {day: msg}, at }
   new: () => !!(st && st.hist),
   F() {
-    if (!hd.f || hd.f.k !== cur) { const all = ks => Object.fromEntries(ks.map(k => [k, 1])); hd.f = { k: cur, c: { ...all(hd.KS), use: 0 }, e: all(hd.EK), i: {}, days: 0, from: "", to: "", fmt: "json", file: null, head: null, busy: "", msg: "", pct: 0 }; }
+    if (!hd.f || hd.f.k !== cur) { const all = ks => Object.fromEntries(ks.map(k => [k, 1])); hd.f = { k: cur, c: { ...all(hd.KS), use: 0 }, e: all(hd.EK), z: all(hd.ZK), i: {}, days: 0, from: "", to: "", fmt: "json", file: null, head: null, busy: "", msg: "", pct: 0 }; }
     return hd.f;
   },
   sel: o => hd.KS.filter(k => o[k] && hd.has(k)),
@@ -46,7 +46,7 @@ const hd = {
   chip() { const H = st.hist; return H ? [fxSize(hd.sum(H.b))] : null; },
   cks(g, only) {
     const f = hd.F();
-    return `<div class="row" style="flex-wrap:wrap;gap:0 14px">${hd.KS.filter(k => hd.has(k) && (g !== "e" || hd.EK.includes(k)) && (!only || only.includes(k))).map(k => `<label style="display:inline-flex;gap:6px;align-items:center;min-height:44px"><input type="checkbox" data-hd="${g}.${k}" ${f[g][k] ? "checked" : ""}> ${t("hd.k." + k)}${g === "i" && f.head ? ` <span class="mute">(${(+f.head.n[k] || 0).toLocaleString(lang)})</span>` : ""}</label>`).join("")}</div>`;
+    return `<div class="row" style="flex-wrap:wrap;gap:0 14px">${hd.KS.filter(k => hd.has(k) && (g !== "e" || hd.EK.includes(k)) && (g !== "z" || hd.ZK.includes(k)) && (!only || only.includes(k))).map(k => `<label style="display:inline-flex;gap:6px;align-items:center;min-height:44px"><input type="checkbox" data-hd="${g}.${k}" ${f[g][k] ? "checked" : ""}> ${t("hd.k." + k)}${g === "i" && f.head ? ` <span class="mute">(${(+f.head.n[k] || 0).toLocaleString(lang)})</span>` : ""}</label>`).join("")}</div>`;
   },
   inner() {
     const H = st.hist, f = hd.F(), busy = !!f.busy, dis = busy ? " disabled" : "";
@@ -71,6 +71,10 @@ const hd = {
       <div class="row" style="flex-wrap:wrap"><span>${t("hd.from")}</span>${dayBtn("hdf", { sel: f.from, min: old || "2020-01-01", max: dkey(Date.now()), onPick: k => { f.from = k; hd.paint(); } })}<span>${t("hd.to")}</span>${dayBtn("hdt", { sel: f.to, min: old || "2020-01-01", max: dkey(Date.now()), onPick: k => { f.to = k; hd.paint(); } })}${f.from || f.to ? `<button type="button" class="sm" data-hda="all">${t("hd.all")}</button>` : `<span class="mute">${t("hd.all")}</span>`}</div>
       <div class="row" style="margin-top:8px"><select data-hd="fmt" aria-label="${esc(t("hd.fmt"))}"><option value="json"${gpx && f.fmt === "gpx" ? "" : " selected"}>${t("hd.fmtJson")}</option>${gpx ? `<option value="gpx"${f.fmt === "gpx" ? " selected" : ""}>GPX</option>` : ""}</select>
         <button type="button" class="pri" data-hda="exp"${dis}>${ic("download")} ${t("hd.expBtn")}</button></div>
+      <h3 style="margin:18px 0 4px">${ic("download")} ${t("hd.zipH")}</h3>
+      ${kidOld("0.9.118") ? `<p class="mute" style="margin:0">${t("hd.zipOld")}</p>` : `${hd.cks("z")}
+      <p class="mute" style="margin:0 0 6px">${t("hd.zipP")}${fxRelay() ? " " + t("hd.zipRelay") : ""}</p>
+      <div class="row"><button type="button" class="pri" data-hda="zip"${dis}>${ic("download")} ${t("hd.zipBtn")}</button></div>`}
       <h3 style="margin:18px 0 4px">${ic("upload")} ${t("hd.impH")}</h3>
       <p class="mute" style="margin:0 0 6px">${t("hd.impP")}</p>
       ${f.head ? `<p class="mute" style="margin:0">${ic("download")} ${esc(f.file.name)} · ${fxSize(f.file.size)}${f.head.to ? " · " + dm(dkey(f.head.from)) + " - " + dm(dkey(f.head.to)) : ""}</p>${hd.cks("i", f.head.kinds)}` : ""}
@@ -111,12 +115,73 @@ const hd = {
     catch (e) { if (sink) sink.end(false); throw e; }
     if (!sink) fxSave(new Blob(parts), name);
   },
+  // relay: the phone pushes file [fid] on the file channel; a big one may take minutes once it started to arrive
+  async wait(k, fid) {
+    for (let end = Date.now() + 4 * 60e3, seen = 0; ;) {
+      await new Promise(s => setTimeout(s, 3000));
+      const m = ((await call(k, "/file?to=parent").catch(() => ({}))).files || []).find(x => x.fid === fid);
+      if (m && m.done) return m;
+      if (m && !seen) { seen = 1; end = Date.now() + 20 * 60e3; }
+      if (Date.now() > end) throw errOf("timeout", t("hd.noFile"));
+    }
+  },
+  async *chunks(k, meta, on) {
+    for (let i = 0; i < meta.n; i++) {
+      const r = await fetch(fxRelay.base(k) + `/file?fid=${meta.fid}&i=${i}`, { headers: fxHdr(k) }).catch(() => { throw errOf("net"); });
+      if (!r.ok) throw errOf("HTTP " + r.status);
+      on((i + 1) / meta.n); yield new Uint8Array(await r.arrayBuffer());
+    }
+    fetch(fxRelay.base(k) + "/file?fid=" + meta.fid, { method: "DELETE", headers: fxHdr(k) }).catch(() => {});
+  },
+  ZK: ["shot", "file"],   // the photos and files themselves, as .zip parts (kid 0.9.118)
+  async zip() {
+    const f = hd.F(), k = cur, ks = hd.ZK.filter(x => f.z[x] && hd.has(x));
+    if (f.busy) return;
+    if (!ks.length) return toast("warn|" + t("hd.nokind"));
+    // `to` is fixed now: every part is asked with the same range = the same plan on the phone
+    const [from, to] = hd.range(f), end = to || Date.now(), day = dkey(Date.now()), N = (i, n) => `kidguard-files-${day}${n > 1 ? `-${i}of${n}` : ""}.zip`;
+    const on = (i, n) => p => { f.msg = n > 1 ? t("hd.part", i, n) : t("hd.working"); f.pct = p; hd.paint(); };
+    Object.assign(f, { busy: "zip", msg: t("hd.working"), pct: 0 }); hd.paint();
+    let i = 1, n = 1;
+    try {
+      if (!fxRelay(k)) {
+        const get = async x => {
+          const r = await fetch(fxRelay.base(k) + "/files/zip?" + new URLSearchParams({ kinds: ks.join(","), from, to: end, ...x }), { headers: fxHdr(k) }).catch(() => { throw errOf("net"); });
+          if (!r.ok) throw errOf((await r.json().catch(() => ({}))).error || "HTTP " + r.status);
+          return r;
+        };
+        n = (await (await get({})).json()).parts; if (!n) throw errOf("empty");
+        for (; i <= n; i++) {
+          const r = await get({ part: i }), len = +r.headers.get("Content-Length") || 0, show = on(i, n); show(0);
+          await hd.out(N(i, n), (async function* () {
+            const rd = r.body.getReader(); let got = 0, at = 0;
+            for (;;) {
+              const { done, value } = await rd.read().catch(() => { throw errOf("net"); }); if (done) break;
+              got += value.length; if (Date.now() - at > 300) { at = Date.now(); show(len ? got / len : 0); } yield value;
+            }
+            if (len && got !== len) throw errOf("net");   // cut half way: never saved as a whole zip
+          })());
+        }
+      } else for (; i <= n; i++) {
+        const fid = fxHex(), rr = await call(k, "/cmd", "POST", { type: "histExport", fid, kinds: ks, fmt: "zip", part: i, from, to: end });
+        if (rr && rr.result && !["ok", "queued"].includes(rr.result)) throw errOf(rr.result);
+        f.msg = t("hd.wait") + (n > 1 ? ` (${i}/${n})` : ""); f.pct = 0; hd.paint();
+        const m = await hd.wait(k, fid);
+        if (/\.err$/.test(m.name)) { let j = {}; for await (const u of hd.chunks(k, m, () => {})) j = JSON.parse(new TextDecoder().decode(u)); throw errOf(j.error || "failed"); }
+        n = +(/of(\d+)\.zip$/.exec(m.name) || [0, 1])[1];
+        await hd.out(N(i, n), hd.chunks(k, m, on(i, n)));
+      }
+      f.msg = n > 1 ? t("hd.savedN", n) : t("hd.saved", N(1, 1));
+    } catch (e) { f.msg = (i > 1 ? t("hd.partBad", i, n) + " " : "") + hd.err(e); }
+    f.busy = ""; f.pct = 0; hd.paint();
+  },
+  range: f => [f.from ? new Date(f.from + "T00:00:00").getTime() : 0, f.to ? new Date(f.to + "T00:00:00").getTime() + 864e5 : 0],
   async exp() {
     const f = hd.F(), k = cur, ks = hd.sel(f.e);
     if (f.busy) return;
     if (!ks.length) return toast("warn|" + t("hd.nokind"));
     const fmt = ks.join() === "trk" && f.fmt === "gpx" ? "gpx" : "json", name = "kidguard-history-" + dkey(Date.now()) + "." + fmt;
-    const from = f.from ? new Date(f.from + "T00:00:00").getTime() : 0, to = f.to ? new Date(f.to + "T00:00:00").getTime() + 864e5 : 0;
+    const [from, to] = hd.range(f);
     Object.assign(f, { busy: "exp", msg: t("hd.working"), pct: 0 }); hd.paint();
     try {
       if (!fxRelay(k)) {
@@ -129,20 +194,7 @@ const hd = {
         const rr = await call(k, "/cmd", "POST", c);
         if (rr && rr.result && !["ok", "queued"].includes(rr.result)) throw errOf(rr.result);
         f.msg = t("hd.wait"); hd.paint();
-        let meta = null; const end = Date.now() + 4 * 60e3;
-        while (!meta) {
-          await new Promise(s => setTimeout(s, 3000));
-          if (Date.now() > end) throw errOf("timeout", t("hd.noFile"));
-          meta = ((await call(k, "/file?to=parent").catch(() => ({}))).files || []).find(x => x.fid === fid && x.done) || null;
-        }
-        await hd.out(name, (async function* () {
-          for (let i = 0; i < meta.n; i++) {
-            const r = await fetch(fxRelay.base(k) + `/file?fid=${fid}&i=${i}`, { headers: fxHdr(k) }).catch(() => { throw errOf("net"); });
-            if (!r.ok) throw errOf("HTTP " + r.status);
-            f.pct = (i + 1) / meta.n; hd.paint(); yield new Uint8Array(await r.arrayBuffer());
-          }
-        })());
-        fetch(fxRelay.base(k) + "/file?fid=" + fid, { method: "DELETE", headers: fxHdr(k) }).catch(() => {});
+        await hd.out(name, hd.chunks(k, await hd.wait(k, fid), p => { f.pct = p; hd.paint(); }));
       }
       f.msg = t("hd.saved", name);
     } catch (e) { f.msg = hd.err(e); }

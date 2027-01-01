@@ -123,6 +123,8 @@ object HistRows {
         val dir = File(c.filesDir, sub)
         (dir.listFiles()?.filter { it.isFile } ?: emptyList()) + (File(dir, "th").listFiles()?.filter { it.isFile } ?: emptyList())
     }
+    /** The full-size photos only (no thumbnails, no info files). */
+    fun shotPhotos(c: Context): List<File> = shotFiles(c).filter { it.name.endsWith(".jpg") && it.parentFile?.name != "th" }
     /** (rows = photos, bytes of every file, oldest mtime ms, 0 = none). */
     fun shotStats(c: Context): Triple<Long, Long, Long> {
         var n = 0L; var b = 0L; var old = 0L
