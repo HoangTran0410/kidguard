@@ -3,14 +3,15 @@
 // and the Location tab's any-day calendar (LAN /track?summary=1 + ?day=, relay logday trk + tdays). One module object (hd): kid apps < 0.9.83 have
 // no state.hist and keep the old 7-day behaviour.
 const hd = {
-  KS: ["log", "ev", "trk", "bat", "net", "chat", "file", "shot"],   // every kind (clear); chat / file / shot need kid 0.9.84, net 0.9.106 (state.hist.b lists what the phone has)
-  EK: ["log", "ev", "trk", "bat", "chat", "file"],           // what a backup holds: rows only, never the photo files (shot)
+  KS: ["log", "ev", "trk", "bat", "net", "use", "chat", "file", "shot"],   // every kind (clear); chat / file / shot need kid 0.9.84, net 0.9.106 (state.hist.b lists what the phone has)
+  // what a backup holds: rows only, never the photo files (shot). A kid < 0.9.117 drops `net` without a word: not offered
+  get EK() { return ["log", "ev", "trk", "bat", ...(kidOld("0.9.117") ? [] : ["net"]), "use", "chat", "file"]; },
   has: k => !!(st && st.hist && st.hist.b && k in st.hist.b),
   f: null,    // card form state (per kid): c = clear kinds, e = export kinds, i = import kinds, days, from, to, fmt, file, head, busy, msg, pct
   td: null,   // Location tab (per kid): { k, days: {day: {n, km}}, pts: {day: [points]}, busy, bad: {day: msg}, at }
   new: () => !!(st && st.hist),
   F() {
-    if (!hd.f || hd.f.k !== cur) { const all = ks => Object.fromEntries(ks.map(k => [k, 1])); hd.f = { k: cur, c: all(hd.KS), e: all(hd.EK), i: {}, days: 90, from: "", to: "", fmt: "json", file: null, head: null, busy: "", msg: "", pct: 0 }; }
+    if (!hd.f || hd.f.k !== cur) { const all = ks => Object.fromEntries(ks.map(k => [k, 1])); hd.f = { k: cur, c: { ...all(hd.KS), use: 0 }, e: all(hd.EK), i: {}, days: 0, from: "", to: "", fmt: "json", file: null, head: null, busy: "", msg: "", pct: 0 }; }
     return hd.f;
   },
   sel: o => hd.KS.filter(k => o[k] && hd.has(k)),
@@ -61,7 +62,9 @@ const hd = {
       <h3 style="margin:18px 0 4px">${ic("trash-2")} ${t("hd.clear")}</h3>
       <div class="row"><span>${t("hd.older")}</span><input type="number" inputmode="numeric" min="0" max="36500" style="width:6em" data-hd="days" value="${esc(f.days)}" aria-label="${esc(t("hd.older"))}"><span>${t("hd.days")}</span></div>
       ${hd.cks("c")}
-      <button type="button" class="bad" data-hda="clear"${dis}>${ic("trash-2")} ${t("hd.clearBtn")}</button>
+      <p class="mute" style="margin:0 0 6px">${t("hd.zero")}</p>
+      <div class="row" style="flex-wrap:wrap"><button type="button" class="bad" data-hda="clear"${busy || !(+f.days > 0) ? " disabled" : ""}>${ic("trash-2")} ${t("hd.clearBtn")}</button>
+        <button type="button" class="bad" data-hda="wipe"${dis}>${ic("trash-2")} ${t("hd.wipeBtn")}</button></div>
       <h3 style="margin:18px 0 4px">${ic("download")} ${t("hd.exp")}</h3>
       ${hd.cks("e")}
       <p class="mute" style="margin:0 0 6px">${t("hd.expNote")}</p>
@@ -85,17 +88,19 @@ const hd = {
       if (k) { f[g][k] = x.checked ? 1 : 0; if (g === "e") hd.paint(); } else f[g] = x.value;
     };
     b.onchange = e => { set(e); if (e.target.id === "hdFile" && e.target.files[0]) hd.load(e.target.files[0]); };
-    b.oninput = e => { if (e.target.dataset.hd === "days") hd.F().days = e.target.value; };
+    b.oninput = e => { if (e.target.dataset.hd !== "days") return; const f = hd.F(); f.days = e.target.value; b.querySelector('[data-hda="clear"]').disabled = !!f.busy || !(+f.days > 0); };
     b.onclick = e => {
       const x = e.target.closest("[data-hda]"); if (!x) return;
       const a = x.dataset.hda; if (a === "pick") { const i = $("#hdFile"); i.value = ""; i.click(); } else hd[a]();
     };
   },
   // ---- actions ----
-  clear() {
-    const f = hd.F(), ks = hd.sel(f.c), n = Math.round(+f.days);
+  // on the wire days 0 = delete everything; in the box 0 = keep everything, so only the "Delete all selected" button may send 0
+  wipe() { hd.clear(true); },
+  clear(all) {
+    const f = hd.F(), ks = hd.sel(f.c), n = all ? 0 : Math.round(+f.days);
     if (!ks.length) return toast("warn|" + t("hd.nokind"));
-    if (!(n >= 0 && n <= 36500)) return toast("warn|" + t("hd.badDays"));
+    if (!all && !(n >= 1 && n <= 36500)) return toast("warn|" + t("hd.badDays"));
     const names = ks.map(k => t("hd.k." + k)).join(", ");
     cmd({ type: "histClear", days: n, kinds: ks }, t("hd.cleared"), [n ? t("hd.askClear", n, names) : t("hd.askAll", names), t("hd.clearBtn"), true]).then(r => { if (r) [3000, 12000].forEach(ms => setTimeout(refresh, ms)); });
   },
@@ -151,7 +156,7 @@ const hd = {
       const txt = await file.slice(0, 4096).text(), at = txt.indexOf('"tables"');
       const h = at > 0 ? JSON.parse(txt.slice(0, at).replace(/[,\s]+$/, "") + "}") : null;
       if (!h || h.app !== "kidguard-hist" || h.v !== 1 || !Array.isArray(h.kinds)) throw 0;
-      const kinds = hd.KS.filter(k => h.kinds.includes(k));
+      const kinds = hd.EK.filter(k => h.kinds.includes(k));
       f.file = file; f.head = { kinds, n: h.n || {}, from: +h.from || 0, to: +h.to || 0 }; f.i = Object.fromEntries(kinds.map(k => [k, 1]));
     } catch { f.msg = t("hd.badFile"); }
     hd.paint();

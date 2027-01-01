@@ -157,7 +157,7 @@ class Api(private val g: Guard) {
             }
             p == "/histexport" -> histExport(r.query)
             p == "/histimport" && r.method == "PUT" -> {
-                val ins = r.input ?: return Res.json("""{"error":"no body"}""", 400)
+                val ins = r.input?.takeIf { r.length >= 0 }?.let { BodyStream(it, r.length) } ?: return Res.json("""{"error":"no body"}""", 400)
                 val o = HistDb.importFrom(g, ins, HistLogic.kinds(r.query["kinds"], HistLogic.EXPORT_KINDS))
                 Res.json(o.toString(), if (o.has("error") && !o.has("added")) 400 else 200)
             }

@@ -5,7 +5,7 @@ const FX = { lan: 200 * 1048576, relay: 50 * 1048576, chunk: 1048576 };
 // parent app >= the file bridge: KGApp.files() === "true" (picker + downloads work in its WebView); older app: no files
 const FXNO = APP && !(() => { try { return !!(window.KGApp && KGApp.files && KGApp.files() === "true"); } catch { return false; } })();
 const fx = { jobs: [], list: null, kid: null, sig: "", raf: 0, hide: new Set() };
-const fxSize = n => n < 1024 ? n + " B" : n < 1048576 ? Math.round(n / 1024) + " KB" : (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + " MB";
+const fxSize = n => n < 1024 ? n + " B" : n < 1048576 ? Math.round(n / 1024) + " KB" : n < 1073741824 ? (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + " MB" : (n / 1073741824).toFixed(n < 10737418240 ? 1 : 0) + " GB";
 const fxHex = () => [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, "0")).join("");
 // a LAN kid on its relay fallback (core.js k.fb) moves files over its relay too (was: LAN only, "offline" away from home)
 const fxRelay = (k = cur) => !!k && (k.via !== "lan" || fxRelay.fb(k));

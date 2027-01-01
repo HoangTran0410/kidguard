@@ -57,7 +57,7 @@ object HistLogic {
     /** Every kind that exists (stats, clear, storage guard). `shot` = the photo FILES (wrong-PIN `shots/`, remote `snaps/`): file-backed, no table. */
     val KINDS = listOf("log", "ev", "trk", "bat", "net", "chat", "file", "use", "shot")
     /** What a backup file can hold: rows only. Photo files are NOT in it (a backup of every JPEG would be hundreds of MB). */
-    val EXPORT_KINDS = listOf("log", "ev", "trk", "bat", "chat", "file", "use")
+    val EXPORT_KINDS = listOf("log", "ev", "trk", "bat", "net", "chat", "file", "use")
     const val KINDS_ALL = "log,ev,trk,bat,net,chat,file,use,shot"
 
     /** Free space under which the oldest rows go: max(1 GB, 5 % of the partition). */
@@ -270,6 +270,18 @@ object HistLogic {
     }
 }
 
+/** An upload body of [left] bytes read from a socket: ends there, and close() only reads the rest. Closing the socket's own stream kills the reply. */
+class BodyStream(private val src: java.io.InputStream, private var left: Long) : java.io.InputStream() {
+    override fun read(): Int { if (left <= 0) return -1; val x = src.read(); if (x < 0) left = 0 else left--; return x }
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        if (len == 0) return 0
+        if (left <= 0) return -1
+        val n = src.read(b, off, minOf(len.toLong(), left).toInt()); if (n < 0) left = 0 else left -= n
+        return n
+    }
+    override fun close() { val b = ByteArray(8192); while (read(b, 0, b.size) > 0) Unit }
+}
+
 /** Backup file ("one versioned JSON", docs/protocol.md "History storage"): header checks and row validation, pure (unit-tested). */
 object HistImport {
     const val V = 1
@@ -322,6 +334,16 @@ object HistImport {
         val t = a.optLong(0); val p = a.optInt(1, -1)
         return if (okT(t, now) && p in 0..100) Bat(t, p, if (a.optInt(2) != 0) 1 else 0) else null
     }
+    /** A network stretch `[t, e, type, name, bssid, band, lowest dBm | null, dBm sum, bars sum, samples]` (raw sums, so a restore loses nothing); null = not usable. */
+    fun net(a: org.json.JSONArray, now: Long): NetLog.Seg? {
+        if (a.length() < 10) return null
+        val t = a.optLong(0); val e = a.optLong(1); val k = a.optString(2)
+        if (!okT(t, now) || !okT(e, now) || e < t || k !in NET_TYPES) return null
+        val n = a.optInt(9); val lo = a.optInt(6); val sig = n > 0 && !a.isNull(6) && lo in -200..0
+        return NetLog.Seg(t, e, k, cut(a.optString(3), 80), cut(a.optString(4), 40), cut(a.optString(5), 8),
+            if (sig) lo else null, if (sig) a.optLong(7) else 0, if (sig) a.optInt(8).coerceAtLeast(0) else 0, if (sig) n else 0)
+    }
+    private val NET_TYPES = setOf("wifi", "cell", "ethernet", "vpn", "other", "none")
     /** A screen-time day `{d, ms, apps, h, first, last}` re-validated and re-emitted compact; null = not usable (bad day, future day, wrong shape). */
     fun use(o: org.json.JSONObject, now: Long): Use? {
         val d = o.optString("d")
@@ -336,6 +358,7 @@ object HistImport {
         val j = org.json.JSONObject().put("ms", o.optLong("ms").coerceIn(0, HistLogic.DAY_MS)).put("apps", ap).put("h", hh)
             .put("first", if (o.isNull("first")) org.json.JSONObject.NULL else o.optInt("first").coerceIn(0, 1500))
             .put("last", if (o.isNull("last")) org.json.JSONObject.NULL else o.optInt("last").coerceIn(0, 1500))
+        if (o.has("unl") && !o.isNull("unl")) j.put("unl", o.optInt("unl").coerceIn(0, 100_000))
         return Use(d, j.toString())
     }
 }

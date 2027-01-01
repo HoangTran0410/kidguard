@@ -151,9 +151,30 @@ class HistStoreTest {
         assertEquals("a1", e.id); assertEquals("z", e.zone)
     }
 
+    @Test fun uploadBodyNeverClosesTheSocket() {   // INCIDENT 2027-01-01: LAN restore merged the rows, the page said "no network"
+        var closed = false
+        val sock = object : java.io.ByteArrayInputStream("{}tailNEXT".toByteArray()) { override fun close() { closed = true } }
+        val b = BodyStream(sock, 6)
+        assertEquals('{'.code, b.read()); b.close()
+        assertEquals(false, closed); assertEquals(-1, b.read())
+        assertEquals("NEXT", String(sock.readBytes()))   // the unread rest of the body is gone, nothing after it
+    }
+
+    @Test fun networkRowsSurviveABackup() {   // owner 2027-01-01: "xuất ra tệp ko có đủ field, mạng đâu"
+        val now = 1_700_000_100_000L
+        val r = HistImport.net(JSONArray("""[1700000000000,1700000060000,"wifi","Nha","aa:bb","5",-70,-130,7,2]"""), now)!!
+        assertEquals(NetLog.Seg(1_700_000_000_000L, 1_700_000_060_000L, "wifi", "Nha", "aa:bb", "5", -70, -130, 7, 2), r)
+        assertNull(HistImport.net(JSONArray("""[1700000000000,1700000060000,"cell","V","","4G",null,0,0,0]"""), now)!!.lo)
+        assertNull(HistImport.net(JSONArray("""[1700000060000,1700000000000,"wifi","x","","",null,0,0,0]"""), now))   // ends before it starts
+        assertNull(HistImport.net(JSONArray("""[1700000000000,1700000060000,"bad","x","","",null,0,0,0]"""), now))
+        assertNull(HistImport.net(JSONArray("[1700000000000,1700000060000]"), now))
+        val h = JSONArray(List(24) { 0 })
+        assertEquals(62, JSONObject(HistImport.use(JSONObject().put("d", "2023-11-14").put("ms", 1).put("h", h).put("unl", 62), now)!!.j).getInt("unl"))   // unlocks were lost in a restore
+    }
+
     @Test fun newKindsAreStatsAndClearKindsButShotsAreNotInABackup() {
         assertEquals(listOf("log", "ev", "trk", "bat", "net", "chat", "file", "use", "shot"), HistLogic.KINDS)
-        assertEquals(HistLogic.KINDS - "shot" - "net", HistLogic.EXPORT_KINDS)   // net (0.9.106): stats + clear only, not in a backup yet
+        assertEquals(HistLogic.KINDS - "shot", HistLogic.EXPORT_KINDS)   // net since 0.9.117
         assertEquals(listOf("chat", "shot"), HistLogic.kinds("shot,chat"))
         assertEquals(listOf("chat"), HistLogic.kinds("shot,chat", HistLogic.EXPORT_KINDS))   // a backup never asks for photo files
         assertEquals(emptyList<String>(), HistLogic.kinds("shot", HistLogic.EXPORT_KINDS))

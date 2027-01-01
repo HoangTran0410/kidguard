@@ -116,7 +116,7 @@ function logTab(b) {
   b.innerHTML = `<div class="card">${dayBtn("log", { sel: lgDay, min: first, max: today, counts: tot, nav: true, onPick: k => go(k) })}
     <div style="margin-top:10px">${evAll.length + lgAll.length + U.length ? chips() + appChips() : ""}</div>
     <div style="margin-top:6px">${rows.slice(0, lgNEv).map(r => r.h).join("") || none}</div>${more(rows, lgNEv, "lgMoreE")}
-    <p class="mute" style="margin-top:10px">${t(oldPhone ? "lg.noteOld" : lgEv.startsWith("u:") ? "lg.useNote" : "lg.note")}</p>${c.d && c.d.cut ? `<p class="mute">${t("lg.cut")}</p>` : ""}</div>`;
+    <p class="mute" style="margin-top:10px">${t(oldPhone ? "lg.noteOld" : lgEv.startsWith("u:") ? "lg.useNote" : hd.new() ? "lg.noteAll" : "lg.note")}</p>${c.d && c.d.cut ? `<p class="mute">${t("lg.cut")}</p>` : ""}</div>`;
   const go = d => { lgDay = d; lgEv = lgEv.startsWith("u:") ? "u:" : ""; lgLg = ""; lgNEv = lgNLg = LG_PAGE; render(); };
   dpBind(b);
   b.querySelectorAll("[data-lgretry]").forEach(x => x.onclick = () => lgLoad(lgDay, true));

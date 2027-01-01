@@ -800,7 +800,7 @@ Steps 1-6 are identical on all four paths. `SelfSetup` omits steps 7-8 (`am star
   (`DeviceInfo.netSample`, no new permission) and keeps one open **stretch** per link (`NetLog`): same type + same Wi-Fi name / carrier = same
   stretch (another BSSID of the same name, 2.4 <-> 5 GHz, 4G <-> 5G stay in it; the latest band is kept, the first BSSID). A change closes the
   old stretch at the switch time; no sample for > 90 min (phone off, app stopped, long Doze) ends it at its last sample. Stored in HistDb table
-  `net` (db v6) on every change and at most every 5 min otherwise; no cap (storage guard + `histClear` kind `net`; not in a backup file yet).
+  `net` (db v6) on every change and at most every 5 min otherwise; no cap (storage guard + `histClear` kind `net`; in a backup file since 0.9.117).
 - Row = `[t start, e end, type, name, bssid, band, lowest dBm | null, average dBm | null, average bars 0-4 (1 decimal) | null]`; type = state
   `net.type` (`wifi cell ethernet vpn other none`), name = Wi-Fi name ("" without location permission / location off) or carrier, band =
   `"2.4" "5" "6"` (GHz) for Wi-Fi, `"2G".."5G"` for mobile ("" = unknown; Android < 10 has no generation, < 9 no mobile signal).
@@ -1487,7 +1487,7 @@ Only volume, brightness, screen timeout and Do Not Disturb; anything else goes t
   Over the relay the field is part of the normal state (left out of the WS "something changed" hash).
 - Command `histClear {days: n (0..36500), kinds?: ["log","ev","trk","bat"]}` (code `hz`; worker `CMDS`, `ONCE` (destructive), `SHORT`; NOT PIN-gated, like `chatClear`):
   deletes the rows OLDER than n days (n = 0 deletes everything of those kinds; default kinds = all four). Answers `ok` | `bad days` | `bad kinds`. The child's log gets
-  one line (`log_hist_clear`, "Bố mẹ đã xoá lịch sử cũ hơn n ngày"). The page sends a red confirm first.
+  one line (`log_hist_clear`, "Bố mẹ đã xoá lịch sử cũ hơn n ngày"). The page sends a red confirm first. Page (2027-01-01): 0 in its days box = keep everything (nothing is sent); only "Delete all selected" sends `days: 0`.
 - Kind names (since 0.9.84 seven, see the addendum below; SMS has no store, the notification list is kid-local): `log` (log lines),
   `ev` (events), `trk` (location points), `bat` (battery points), `chat`, `file`, `shot`. `kinds` = comma list on LAN (`kinds=log,trk`), array in commands; default = all seven for `histClear`, the six rows-only ones for export / import; unknown names -> `bad kinds`.
 - Backup file (one versioned JSON, streamed in and out): `{"v":1,"app":"kidguard-hist","kid":"<kid id>","from":ms,"to":ms,"at":ms,"kinds":["log","ev","trk","bat"],
@@ -1519,7 +1519,7 @@ Only volume, brightness, screen timeout and Do Not Disturb; anything else goes t
   the storage guard trims whole days over ALL of them: `file` rows go with the day's PRIVATE outbox files (kid -> parent copies in `filesDir/outbox`; their bytes count in `hist.b.file`), photo files of that day go, chat rows go.
   Public copies are NEVER deleted by the guard or `histClear`: chat attachments in `Pictures/KidGuard` / `Download/KidGuard` and files a parent sent into `Download/KidGuard` are the family's archive (only the index row goes; the chat entry then shows the attachment as `gone`).
   The kid's own notification list (`notiflog.db`, local only, never in a backup) lost its 60,000-row cap; it keeps the days the kid chose (7 / 30 / 90) and the storage guard trims it with the same day cut.
-- Backup: `EXPORT_KINDS` = `log, ev, trk, bat, chat, file`. `chat` rows are `{id, t, from, who, text, att?}`, `file` rows `{id, dir, name, size, at, st, mime, chat?, dur?}` WITHOUT `loc`; on import a `file` row comes back as `st: "gone"`, no location (the file itself is
+- Backup: `EXPORT_KINDS` = `log, ev, trk, bat, net, chat, file, use` (`net` since 0.9.117: rows `[t, e, type, name, bssid, band, lowest dBm | null, dBm sum, bars sum, samples]`, merge unique on `t`; older phones drop the kind silently, so the page offers it only from 0.9.117). `chat` rows are `{id, t, from, who, text, att?}`, `file` rows `{id, dir, name, size, at, st, mime, chat?, dur?}` WITHOUT `loc`; on import a `file` row comes back as `st: "gone"`, no location (the file itself is
   not in the backup: a JPEG backup would be hundreds of MB). `shot` is never exported / imported: `kinds` containing it -> `bad kinds` (LAN 400, relay `bad kinds`). Import merge keys: `chat` unique on `id`, `file` on `id`. File name `kidguard-history.json` = every exportable kind in the file.
   Import event text gained `chat` and `files` counts. `GET /api/files` and `GET /chat` page over SQLite (`before`, `n`, `more`); the kid screens show a window of 100 + a "show older" row.
 - Still capped on purpose (not history): transport and quota (LAN 200 MB, relay 50 MB, chunks, `MAX_TEXT` 500, `MAX_NAME`, the 1 GB intake total of a parent's files, state tails 30 / 50), dedupe / retry lists (relay drop ids 12, `cmds` 100, done ring, `RefuseHint` 6), `Support` reports 14 days (diagnostics),
@@ -1532,7 +1532,7 @@ Only volume, brightness, screen timeout and Do Not Disturb; anything else goes t
   "apps": {pkg: ms} (only > 0, biggest first), "h": [24 ints: minutes used in each local hour], "first": minutes since midnight of the first start | null, "last": minutes since midnight of the last end | null, "unl": unlocks of the day (0.9.90: KEYGUARD_HIDDEN events, SCREEN_INTERACTIVE without a lock screen; absent before 0.9.90 / API < 28)}`,
   from `Usage.sessions` (HistDb `useTick`, Guard tick `histUse`, 15 min check, once a day after midnight; the first run backfills 30 days back, whatever UsageStats still has - Android keeps ~7-10).
   Idempotent (replace per day); a day with no use is not stored; no usage access = nothing stored and retried. Today is never a row: computed live. Pref `useDone` = last stored day.
-- Same rules as the other kinds: in `hist.b` / `hist.n`, `histClear {days, kinds}` (`kinds` default now includes `use`; older than n days by day key), backup `EXPORT_KINDS` (rows `{"d", "ms", "apps", "h", "first", "last"}`, merge unique on `d`, existing wins).
+- Same rules as the other kinds: in `hist.b` / `hist.n`, `histClear {days, kinds}` (`kinds` default now includes `use`; older than n days by day key), backup `EXPORT_KINDS` (rows `{"d", "ms", "apps", "h", "first", "last", "unl"?}`, merge unique on `d`, existing wins).
   The storage guard does NOT trim `use` (about 300 B a day).
 - Endpoint LAN / Tailscale `GET /api/stats?from=yyyy-MM-dd&to=yyyy-MM-dd` (to default today; <= 400 days, else `400 {"error":"bad range"}`) ->
   `{"days": [{"d": "2026-12-07", "ms": 9000000, "apps": {"com.x": 6000000}, "h": [0,..24 ints..], "first": 450, "last": 1290, "unl": 62, "blk": 3, "req": 1, "reqOk": 1, "bat": {"chg": 95, "low": 1, "min": 12}}]}`

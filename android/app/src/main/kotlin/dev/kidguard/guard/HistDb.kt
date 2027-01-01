@@ -140,10 +140,11 @@ object HistDb {
     fun addTrack(ctx: Context, t: Long, lat: Double, lon: Double, acc: Int, spd: Int = -1) = enqueue(ctx) { kmCache = null; it.insertWithOnConflict("trk", null, trkRow(t, lat, lon, acc, spd), SQLiteDatabase.CONFLICT_IGNORE) }
     /** A network stretch, new or grown ([NetLog] decides when): replaces the row with the same start. */
     fun putNet(ctx: Context, s: NetLog.Seg) = enqueue(ctx) {
-        it.insertWithOnConflict("net", null, ContentValues().apply {
-            put("t", s.t); put("e", s.e); put("k", s.type); put("m", s.name); put("b", s.bssid); put("g", s.band)
-            if (s.lo != null) put("lo", s.lo) else putNull("lo"); put("sm", s.sum); put("q", s.q); put("n", s.n)
-        }, SQLiteDatabase.CONFLICT_REPLACE)
+        it.insertWithOnConflict("net", null, netRow(s), SQLiteDatabase.CONFLICT_REPLACE)
+    }
+    private fun netRow(s: NetLog.Seg) = ContentValues().apply {
+        put("t", s.t); put("e", s.e); put("k", s.type); put("m", s.name); put("b", s.bssid); put("g", s.band)
+        if (s.lo != null) put("lo", s.lo) else putNull("lo"); put("sm", s.sum); put("q", s.q); put("n", s.n)
     }
     private fun netRows(ctx: Context, where: String, args: Array<String>, limit: Int): List<NetLog.Seg> =
         db(ctx).rawQuery("SELECT t, e, k, m, b, g, lo, sm, q, n FROM net WHERE $where ORDER BY t DESC LIMIT $limit", args).use { c ->
@@ -538,6 +539,7 @@ object HistDb {
                 "ev" -> "SELECT COUNT(*), IFNULL(SUM($H_BYTES), 0) FROM h WHERE s = 1 AND t >= ? AND t < ?" to 50
                 "trk" -> "SELECT COUNT(*), 0 FROM trk WHERE t >= ? AND t < ?" to 45
                 "bat" -> "SELECT COUNT(*), 0 FROM bat WHERE t >= ? AND t < ?" to 25
+                "net" -> "SELECT COUNT(*), IFNULL(SUM(length(m)), 0) FROM net WHERE t >= ? AND t < ?" to 90
                 "chat" -> "SELECT COUNT(*), IFNULL(SUM(length(x) + length(a)), 0) FROM chat WHERE t >= ? AND t < ?" to 70
                 "use" -> "SELECT COUNT(*), IFNULL(SUM(length(j)), 0) FROM use WHERE d >= ? AND d <= ?" to 12
                 else -> "SELECT COUNT(*), IFNULL(SUM(length(n) + length(m)), 0) FROM file WHERE t >= ? AND t < ?" to 110
@@ -586,6 +588,16 @@ object HistDb {
             if (k == "use") {
                 d.rawQuery("SELECT d, j FROM use WHERE d >= ? AND d <= ? ORDER BY d", useRange(from, to)).use { c ->
                     while (c.moveToNext()) { if (i++ > 0) w.write(","); w.write(JSONObject(c.getString(1)).put("d", c.getString(0)).toString()); rows++ }
+                }
+                w.write("]"); continue
+            }
+            if (k == "net") {
+                d.rawQuery("SELECT t, e, k, m, b, g, lo, sm, q, n FROM net WHERE t >= ? AND t < ? ORDER BY t", a).use { c ->
+                    while (c.moveToNext()) {
+                        if (i++ > 0) w.write(",")
+                        w.write(JSONArray().put(c.getLong(0)).put(c.getLong(1)).put(c.getString(2)).put(c.getString(3)).put(c.getString(4)).put(c.getString(5))
+                            .put(if (c.isNull(6)) JSONObject.NULL else c.getInt(6)).put(c.getLong(7)).put(c.getInt(8)).put(c.getInt(9)).toString()); rows++
+                    }
                 }
                 w.write("]"); continue
             }
@@ -661,6 +673,7 @@ object HistDb {
                                             "log" -> (x as? JSONObject)?.let { HistImport.log(it, now) }?.let { d.insertWithOnConflict("h", null, row(0, it.t, it.k, it.m, "", ""), SQLiteDatabase.CONFLICT_IGNORE) != -1L }
                                             "ev" -> (x as? JSONObject)?.let { HistImport.ev(it, now) }?.let { d.insertWithOnConflict("h", null, row(1, it.t, it.kind, it.text, it.zone, it.id), SQLiteDatabase.CONFLICT_IGNORE) != -1L }
                                             "trk" -> (x as? JSONArray)?.let { HistImport.trk(it, now) }?.let { d.insertWithOnConflict("trk", null, trkRow(it.t, it.lat, it.lon, it.acc), SQLiteDatabase.CONFLICT_IGNORE) != -1L }
+                                            "net" -> (x as? JSONArray)?.let { HistImport.net(it, now) }?.let { d.insertWithOnConflict("net", null, netRow(it), SQLiteDatabase.CONFLICT_IGNORE) != -1L }
                                             "use" -> (x as? JSONObject)?.let { HistImport.use(it, now) }?.let { d.insertWithOnConflict("use", null, ContentValues().apply { put("d", it.d); put("j", it.j) }, SQLiteDatabase.CONFLICT_IGNORE) != -1L }
                                             "chat" -> (x as? JSONObject)?.let { HistImport.chat(it, now) }?.let { HistRows.chatAdd(d, it) }
                                             "file" -> (x as? JSONObject)?.let { HistImport.file(it, now, true) }?.let { HistRows.fileInsertNew(d, it) }
