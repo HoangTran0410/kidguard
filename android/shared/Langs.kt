@@ -10,6 +10,7 @@ object Langs {
     val ALL: List<Pair<String, String>> = listOf(
         "en" to "English",
         "vi" to "Tiếng Việt",
+        "ar" to "العربية",
     )
 
     fun valid(code: String): Boolean = code.isEmpty() || ALL.any { it.first == code }

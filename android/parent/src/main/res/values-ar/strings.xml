@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Arabic. Same names as values/strings.xml (English, the default). Keep the format args (%1$s, %2$d) the same. -->
+<resources>
+    <string name="app_name">KidGuard للوالدين</string>
+    <!-- name under the launcher icon (short: fits one line); app_name stays the full name in Settings -->
+    <string name="launcher_name">KG للوالدين</string>
+    <string name="err_port">تعذّر فتح المنفذ المحلي</string>
+    <string name="ch_requests">الطلبات والتنبيهات المهمة</string>
+    <string name="ch_info">تنبيهات أخرى من هاتف طفلك</string>
+    <string name="ch_offline">هاتف الطفل غير متصل</string>
+    <string name="ch_sos">نداء استغاثة من طفلك</string>
+    <string name="ch_kidnotif">إشعارات هاتف طفلك</string>
+    <plurals name="nf_title">
+        <item quantity="zero">%1$s: لا إشعارات جديدة</item>
+        <item quantity="one">%1$s: إشعار جديد واحد</item>
+        <item quantity="two">%1$s: إشعاران جديدان</item>
+        <item quantity="few">%1$s: %2$d إشعارات جديدة</item>
+        <item quantity="many">%1$s: %2$d إشعارًا جديدًا</item>
+        <item quantity="other">%1$s: %2$d إشعار جديد</item>
+    </plurals>
+    <plurals name="nf_more">
+        <item quantity="zero">لا مزيد. افتح التطبيق للاطّلاع.</item>
+        <item quantity="one">+إشعار واحد آخر. افتح التطبيق لرؤيته.</item>
+        <item quantity="two">+إشعاران آخران. افتح التطبيق لرؤيتهما.</item>
+        <item quantity="few">+%1$d إشعارات أخرى. افتح التطبيق لرؤيتها.</item>
+        <item quantity="many">+%1$d إشعارًا آخر. افتح التطبيق لرؤيتها.</item>
+        <item quantity="other">+%1$d إشعار آخر. افتح التطبيق لرؤيتها.</item>
+    </plurals>
+    <string name="nf_more_some">المزيد في التطبيق.</string>
+    <string name="upd_title">إصدار جديد من KidGuard للوالدين (%1$s)</string>
+    <string name="upd_text">اضغط لفتح التطبيق وتثبيته</string>
+    <plurals name="ev_request">
+        <item quantity="zero">%1$s يطلب مزيدًا من الوقت</item>
+        <item quantity="one">%1$s يطلب دقيقة إضافية</item>
+        <item quantity="two">%1$s يطلب دقيقتين إضافيتين</item>
+        <item quantity="few">%1$s يطلب %2$d دقائق إضافية</item>
+        <item quantity="many">%1$s يطلب %2$d دقيقة إضافية</item>
+        <item quantity="other">%1$s يطلب %2$d دقيقة إضافية</item>
+    </plurals>
+    <string name="ev_sos">ضغط %1$s زر الاستغاثة في %2$s</string>
+    <string name="ev_offline">هاتف %1$s غير متصل منذ %2$s</string>
+    <string name="ev_request_app">يطلب %1$s فتح %2$s</string>
+    <string name="ev_unpaired">لم يعد هاتف %1$s يقبل هذا التطبيق. أعد الربط برمز من هاتف الطفل.</string>
+    <string name="ev_unpaired_relay">لم يعد هاتف %1$s يقبل هذا التطبيق. أضفه مجددًا برابط جديد من هاتف الطفل.</string>
+    <string name="ev_acc_off">أوقف %1$s إمكانية الوصول في KidGuard: لم تعد التطبيقات محظورة</string>
+    <string name="act_grant">+%1$d دقيقة</string>
+    <string name="act_decline">رفض</string>
+    <string name="loc_at">الموقع في %1$s</string>
+    <string name="loc_before">(قبل نداء الاستغاثة)</string>
+    <string name="act_map">عرض الموقع</string>
+    <string name="ans_sending">جارٍ الإرسال…</string>
+    <plurals name="ans_granted">
+        <item quantity="zero">لم تُمنح دقائق إضافية</item>
+        <item quantity="one">مُنحت دقيقة إضافية</item>
+        <item quantity="two">مُنحت دقيقتان إضافيتان</item>
+        <item quantity="few">مُنحت %1$d دقائق إضافية</item>
+        <item quantity="many">مُنحت %1$d دقيقة إضافية</item>
+        <item quantity="other">مُنحت %1$d دقيقة إضافية</item>
+    </plurals>
+    <plurals name="ans_queued">
+        <item quantity="zero">لم تُرسل دقائق إضافية</item>
+        <item quantity="one">أُرسلت دقيقة إضافية، وستُطبق عند اتصال الهاتف بالإنترنت</item>
+        <item quantity="two">أُرسلت دقيقتان إضافيتان، وستُطبقان عند اتصال الهاتف بالإنترنت</item>
+        <item quantity="few">أُرسلت %1$d دقائق إضافية، وستُطبق عند اتصال الهاتف بالإنترنت</item>
+        <item quantity="many">أُرسلت %1$d دقيقة إضافية، وستُطبق عند اتصال الهاتف بالإنترنت</item>
+        <item quantity="other">أُرسلت %1$d دقيقة إضافية، وستُطبق عند اتصال الهاتف بالإنترنت</item>
+    </plurals>
+    <plurals name="ans_half">
+        <item quantity="zero">لم تُضف دقائق، وجارٍ إبلاغ الطفل. لا تمنحها مجددًا</item>
+        <item quantity="one">أُضيفت دقيقة، وجارٍ إبلاغ الطفل. لا تمنحها مجددًا</item>
+        <item quantity="two">أُضيفت دقيقتان، وجارٍ إبلاغ الطفل. لا تمنحهما مجددًا</item>
+        <item quantity="few">أُضيفت %1$d دقائق، وجارٍ إبلاغ الطفل. لا تمنحها مجددًا</item>
+        <item quantity="many">أُضيفت %1$d دقيقة، وجارٍ إبلاغ الطفل. لا تمنحها مجددًا</item>
+        <item quantity="other">أُضيفت %1$d دقيقة، وجارٍ إبلاغ الطفل. لا تمنحها مجددًا</item>
+    </plurals>
+    <string name="ans_declined">تم الرفض</string>
+    <string name="ans_already">سبق الرد على هذا الطلب</string>
+    <string name="ans_failed">تعذّر الإرسال، اضغط لفتح الصفحة</string>
+    <string name="dl_ok">حُفظ في Downloads/KidGuard: %1$s</string>
+    <string name="dl_fail">تعذّر حفظ %1$s</string>
+    <string name="files_nopicker">تعذّر فتح منتقي الملفات</string>
+    <string name="act_approve">سماح</string>
+    <string name="ans_approved">تم السماح</string>
+    <string name="ans_approved_queued">تم السماح، وسيُطبق عند اتصال الهاتف بالإنترنت</string>
+    <string name="ans_half_app">تم السماح، وجارٍ إبلاغ الطفل. لا تسمح مجددًا</string>
+    <string name="test_title">إشعار تجريبي</string>
+    <string name="test_text">يعمل بنجاح: ستظهر تنبيهات هاتف طفلك بهذا الشكل.</string>
+    <string name="scan_fail">الماسح غير متاح هنا (يحتاج إلى خدمات Google Play). اكتب العنوان أو الصق الرابط بدلًا من ذلك.</string>
+    <string name="w_desc">الوقت المتبقي والقفل و+15 دقيقة لكل طفل</string>
+    <string name="w_empty">أضف طفلًا في KidGuard للوالدين</string>
+    <string name="w_lock">قفل</string>
+    <string name="w_plus">+%1$d دقيقة</string>
+    <string name="w_left">تبقّى %1$s</string>
+    <string name="w_nolimit">لا حدّ اليوم</string>
+    <string name="w_locked">مقفل</string>
+    <string name="w_paused">متوقف مؤقتًا</string>
+    <string name="w_bedtime">وقت النوم</string>
+    <string name="w_nodata">لا بيانات بعد</string>
+    <string name="w_seen_never">لم يُرَ بعد</string>
+    <string name="w_seen_now">شوهد للتو</string>
+    <plurals name="w_seen_min">
+        <item quantity="zero">شوهد الآن</item>
+        <item quantity="one">شوهد قبل دقيقة</item>
+        <item quantity="two">شوهد قبل دقيقتين</item>
+        <item quantity="few">شوهد قبل %1$d دقائق</item>
+        <item quantity="many">شوهد قبل %1$d دقيقة</item>
+        <item quantity="other">شوهد قبل %1$d دقيقة</item>
+    </plurals>
+    <plurals name="w_seen_hour">
+        <item quantity="zero">شوهد الآن</item>
+        <item quantity="one">شوهد قبل ساعة</item>
+        <item quantity="two">شوهد قبل ساعتين</item>
+        <item quantity="few">شوهد قبل %1$d ساعات</item>
+        <item quantity="many">شوهد قبل %1$d ساعة</item>
+        <item quantity="other">شوهد قبل %1$d ساعة</item>
+    </plurals>
+    <plurals name="w_seen_day">
+        <item quantity="zero">شوهد اليوم</item>
+        <item quantity="one">شوهد قبل يوم</item>
+        <item quantity="two">شوهد قبل يومين</item>
+        <item quantity="few">شوهد قبل %1$d أيام</item>
+        <item quantity="many">شوهد قبل %1$d يومًا</item>
+        <item quantity="other">شوهد قبل %1$d يوم</item>
+    </plurals>
+    <string name="w_sent">تم الإرسال</string>
+    <string name="w_failed">لم يُرسل. اضغط للفتح</string>
+    <string name="lock_title">فتح قفل KidGuard</string>
+    <string name="lock_sub">بصمة إصبعك أو وجهك أو رمز PIN لهاتفك</string>
+    <string name="lock_btn">فتح القفل</string>
+    <string name="cam_again">هل سمحت للكاميرا؟ اضغط مجددًا لالتقاط الصورة أو الفيديو.</string>
+</resources>
