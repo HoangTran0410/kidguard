@@ -8,6 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { reap } from "./reap.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -16,6 +17,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const srv = spawn(process.execPath, [path.join(HERE, "server.mjs"), "--lang", "vi", "--kids", `bin:${PORT}`], { stdio: "ignore" });
 const prof = fs.mkdtempSync(path.join(os.tmpdir(), "kgconfirm"));
 const ch = spawn(CHROME, ["--headless=new", `--remote-debugging-port=${CDP}`, `--user-data-dir=${prof}`, "--no-first-run", "--disable-gpu", "about:blank"], { stdio: "ignore" });
+reap([ch, srv], [prof]);
 let fail = "";
 try {
   let up = false;
@@ -45,6 +47,6 @@ try {
     if (!out.checked || !out.on || !out.puts.length) fail = "after a re-render + Turn on: " + JSON.stringify(out);
   }
 } catch (e) { fail = String(e && e.message || e); }
-finally { ch.kill(); srv.kill(); try { fs.rmSync(prof, { recursive: true, force: true }); } catch {} }
+finally { ch.kill("SIGKILL"); srv.kill("SIGKILL"); }   // the profile folder goes in reap() at exit
 if (fail) { console.error("confirm-test FAILED: " + fail); process.exit(1); }
 console.log("confirm-test ok: a toggle confirmed after a re-render is saved");

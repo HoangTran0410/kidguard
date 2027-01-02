@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { reap } from "./reap.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -15,6 +16,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const srv = spawn(process.execPath, [path.join(HERE, "server.mjs"), "--lang", "vi", "--kids", `bin:${PORT}`], { stdio: "ignore" });
 const prof = fs.mkdtempSync(path.join(os.tmpdir(), "kgrec"));
 const ch = spawn(CHROME, ["--headless=new", `--remote-debugging-port=${CDP}`, `--user-data-dir=${prof}`, "--no-first-run", "--disable-gpu", "--autoplay-policy=no-user-gesture-required", "about:blank"], { stdio: "ignore" });
+reap([ch, srv], [prof]);
 let fail = "";
 try {
   let up = false;
@@ -57,6 +59,6 @@ try {
   s.saved.push(cam);
   console.log("saved:", s.saved.map(x => `${x.n} ${x.size} B`).join(", "));
 } catch (e) { fail = String(e && e.message || e); }
-finally { ch.kill(); srv.kill(); try { fs.rmSync(prof, { recursive: true, force: true }); } catch {} }
+finally { ch.kill("SIGKILL"); srv.kill("SIGKILL"); }   // the profile folder goes in reap() at exit
 if (fail) { console.error("rec-test FAILED: " + fail); process.exit(1); }
 console.log("rec-test ok: the live screen records to a file (button stop + Stop viewing)");

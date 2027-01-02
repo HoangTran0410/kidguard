@@ -6,11 +6,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { reap } from "./reap.mjs";
 
 if (typeof WebSocket === "undefined") {
-  const r = (await import("node:child_process")).spawnSync(process.execPath, ["--experimental-websocket", ...process.argv.slice(1)], { stdio: "inherit" });
+  const r = (await import("node:child_process")).spawnSync(process.execPath, ["--experimental-websocket", ...process.argv.slice(1)], { stdio: "inherit", env: { ...process.env, KG_RERUN: "1" } });
   process.exit(r.status ?? 1);
 }
+// the first run was stopped (Ctrl+C, timeout, kill): this second one has nobody to report to, stop too
+if (process.env.KG_RERUN) { const up = process.ppid; setInterval(() => { if (process.ppid !== up) process.exit(143); }, 1000).unref(); }
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i > 0 ? process.argv[i + 1] : d; };
 const OUT = path.resolve(arg("out", path.join(HERE, "out")));
@@ -239,6 +242,7 @@ const kidsSeed = () => JSON.stringify(Object.entries(PORTS).map(([n, p], i) => (
 async function shootLang(lang) {
   const outDir = path.join(OUT, lang); fs.mkdirSync(outDir, { recursive: true });
   const srv = spawn(process.execPath, [path.join(HERE, "server.mjs"), "--lang", lang, "--now", String(NOW), "--kids", Object.entries(PORTS).map(([k, p]) => k + ":" + p).join(","), ...(arg("patch") ? ["--patch", path.resolve(arg("patch"))] : [])], { stdio: "inherit" });
+  reap([srv]);
   await sleep(600);
   try {
     const tgt = EXT ? (await (await fetch(`http://127.0.0.1:${CDP}/json/list`)).json()).find(x => x.type === "page")
@@ -354,10 +358,11 @@ async function shootLang(lang) {
     c.close(); if (!EXT) await fetch(`http://127.0.0.1:${CDP}/json/close/${tgt.id}`).catch(() => {});
     if (faultLog.length) console.log(lang + " FAULTS:\n  " + faultLog.join("\n  "));
     if (errors.length) console.log(lang + " WARN:\n  " + [...new Set(errors)].join("\n  "));
-  } finally { srv.kill(); await new Promise(r => srv.once("exit", r)); }
+  } finally { srv.kill("SIGKILL"); await new Promise(r => srv.once("exit", r)); }
 }
 const prof = fs.mkdtempSync(path.join(os.tmpdir(), "kgshots-"));
 const chrome = EXT ? { kill() {} } : spawn(CHROME, ["--headless=new", `--remote-debugging-port=${CDP}`, `--user-data-dir=${prof}`, "--hide-scrollbars", "--force-color-profile=srgb", "--no-first-run", "--disable-gpu", "--window-size=400,860", "about:blank"], { stdio: "ignore" });
+if (!EXT) reap([chrome], [prof]);
 for (let i = 0; i < 40; i++) { try { await fetch(`http://127.0.0.1:${CDP}/json/version`); break; } catch { await sleep(300); } }
 try { for (const l of LANGS) await shootLang(l); }
 finally {   // SIGTERM alone sometimes leaves headless Chrome holding the CDP port (the next run then hangs)

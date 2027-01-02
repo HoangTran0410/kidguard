@@ -4,6 +4,7 @@
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { spawn } from "node:child_process";
+import { reap } from "./shots/reap.mjs";
 const ROOT = new URL("..", import.meta.url).pathname, TMP = (await import("node:os")).tmpdir() + "/kg-e2e-listen";
 let offer = null, answer = null, results = {};
 const page = (role) => `<!doctype html><meta charset=utf-8><audio id=a autoplay></audio><script src="/rtc.js"></script><script>
@@ -46,9 +47,10 @@ const srv = createServer((q, s) => {
 const flags = ["--headless=new", "--no-sandbox", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required", "--allow-loopback-in-peer-connection", "--disable-features=WebRtcHideLocalIpsWithMdns"];
 const CH = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const procs = ["parent", "kid"].map((r, i) => spawn(CH, [...flags, "--user-data-dir=" + TMP + i, `http://localhost:8899/${r}`], { stdio: "ignore" }));
+reap(procs, [TMP + 0, TMP + 1]);
 const t0 = Date.now();
 while (Object.keys(results).length < 2 && Date.now() - t0 < 40000) await new Promise(r => setTimeout(r, 300));
-procs.forEach(p => p.kill()); srv.close();
+procs.forEach(p => p.kill("SIGKILL")); srv.close();
 const P = results.parent, K = results.kid;
 const ok = P && K && !P.err && !K.err && P.inb > 1000 && P.inKinds.includes("audio") && !P.sdpHasVideo && K.inb === 0 && K.outb > 1000 && /usedtx=1/.test(P.codec + K.codec);
 console.log(ok ? "E2E PASS: parent received audio, kid received nothing, no video" : "E2E FAIL");
