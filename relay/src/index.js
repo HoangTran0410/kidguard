@@ -61,10 +61,10 @@ const GC_MS = 30 * 86400e3;   // a phone not seen for 30 days: everything of thi
 //  window for a parent standing next to the phone; adbShell = a shell command running a day later is surprising; unlockEnd = ends a
 //  temporary pause "now"; fixPerms = opens Settings screens on the kid's phone, confusing if the kid is using it hours later; adbAsk = same, a notification asking for it.
 // Everything else (setting devOn devOff bgLimit bgRestore rescan clearCache support ...) is harmless late: normal 24 h.
-const SHORT = ["fu", "sh", "uu", "np", "sp", "cp", "cc", "cf", "cd", "sl", "su", "sd", "sn", "lk", "lc", "ms", "rg", "wk", "rs", "ls", "rb", "cl", "ps", "pr", "pc", "op", "ab", "ue", "fp", "so", "ti", "hz", "hq", "ar", "ag", "ax", "aw", "oa"];
+const SHORT = ["fu", "sh", "uu", "np", "sp", "cp", "cc", "cf", "cd", "sl", "su", "sd", "sn", "lk", "lc", "ms", "rg", "wk", "rs", "ls", "rb", "cl", "ps", "pr", "pc", "op", "ab", "ue", "fp", "so", "ti", "hz", "hq", "ar", "ag", "ax", "aw", "oa", "os"];
 let SHORT_TTL = 10 * 60e3;   // env.SHORT_TTL_MS overrides (tests only)
-// opens an app on the child's screen: even 10 min late it would pop up out of nowhere, so 1 min
-const NOW = ["oa"], NOW_TTL = 60e3;
+// opens / stops an app on the child's screen: even 10 min late it would pop up (or die) out of nowhere, so 1 min
+const NOW = ["oa", "os"], NOW_TTL = 60e3;
 const ttlOf = (type) => NOW.includes(type) ? Math.min(NOW_TTL, SHORT_TTL) : SHORT.includes(type) ? SHORT_TTL : 86400e3;
 // secrets a parent typed into a command (PIN, new PIN, Authenticator secret, bot token): handed out once, then not kept in the queue copy
 const SECRET_KEYS = ["pin", "new", "secret", "token"];
@@ -77,9 +77,9 @@ const live = (c, now) => now - (c.at || 0) < ttlOf(c.type) && !(c.sent && now - 
 /** Receipts for commands dropped unrun (TTL / ONCE window): newest last, at most EXPIRED_N, shown to the parent as state `expired`. */
 const EXPIRED_N = 10;
 const expiredOf = (list, dropped, now) => [...(list || []), ...dropped.map(c => ({ id: c.id, type: c.type, res: "expired", at: now }))].slice(-EXPIRED_N);
-const CMDS = ["ai", "ao", "rd", "uu", "sp", "cp", "cc", "cf", "cd", "sl", "su", "sd", "sn", "lk", "lc", "ms", "rg", "op", "ua", "up", "rl", "an", "rb", "to", "sa", "cl", "ud", "ts", "wk", "rs", "ls", "d0", "d1", "st", "fu", "fd", "sh", "np", "gs", "gc", "gu", "go", "ps", "pr", "pc", "sx", "sy", "ab", "hc", "ap", "be", "ue", "ca", "re", "bl", "br", "fp", "so", "ti", "hz", "hq", "ar", "ag", "ax", "nt", "aw", "oa"];
+const CMDS = ["ai", "ao", "rd", "uu", "sp", "cp", "cc", "cf", "cd", "sl", "su", "sd", "sn", "lk", "lc", "ms", "rg", "op", "ua", "up", "rl", "an", "rb", "to", "sa", "cl", "ud", "ts", "wk", "rs", "ls", "d0", "d1", "st", "fu", "fd", "sh", "np", "gs", "gc", "gu", "go", "ps", "pr", "pc", "sx", "sy", "ab", "hc", "ap", "be", "ue", "ca", "re", "bl", "br", "fp", "so", "ti", "hz", "hq", "ar", "ag", "ax", "nt", "aw", "oa", "os"];
 // idempotent commands a newer copy may replace when the queue is full: type -> target field that must match too (null = the type alone)
-const REPLACE = { lk: null, lc: null, rg: null, wk: null, rs: null, ls: null, d1: null, d0: null, st: "key", ca: null, re: null, fp: null, ti: null, op: null, ue: null, oa: null, be: null, np: null, sp: null, cp: null, sl: null, cc: null, fu: "file" };
+const REPLACE = { lk: null, lc: null, rg: null, wk: null, rs: null, ls: null, d1: null, d0: null, st: "key", ca: null, re: null, fp: null, ti: null, op: null, ue: null, oa: null, os: "pkg", be: null, np: null, sp: null, cp: null, sl: null, cc: null, fu: "file" };
 // AI token (docs/protocol.md "AI token"): the phone sends sha256 of it in every sync (`ai`); a request with it gets role "ai".
 // Same lists as K/guard/AiScope.kt: commands it may queue, rule keys it can never change (the stored value stays).
 const AI_CMDS = ["lk", "lc", "ms", "rg", "rs", "sa", "an"];
@@ -468,6 +468,12 @@ export class Kid {
     });
   }
   isLive(now = Date.now()) { return this.liveUntil > now || this.parWs().length > 0; }
+  /** `fast: 1` beside live:true = speed over sharpness (0.9.119): only when every viewer asked for it. */
+  liveMsg(now = Date.now()) {
+    const live = this.isLive(now), pars = this.parWs();
+    const fast = live && pars.every(w => (w.deserializeAttachment() || {}).fast) && (pars.length ? this.liveUntil <= now || this.pollFast : this.pollFast);
+    return fast ? { live, fast: 1 } : { live };
+  }
   phoneSay(o) { const s = JSON.stringify(o); for (const w of this.phoneWs()) try { w.send(s); } catch {} }
   /** Last time the phone was heard: HTTP sync, or its socket's last message / keep-alive "ping" (a half-dead socket
    * stops pinging, so an open socket alone never means online). */
@@ -651,7 +657,7 @@ export class Kid {
       this.ctx.acceptWebSocket(server, ["parent"]);
       server.serializeAttachment({ par: 1, at: now, h });   // h: closed when this parent is removed (dropParent)
       this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
-      this.phoneSay({ t: "live", live: true });   // a phone already streaming keeps going (isLive counts this socket)
+      this.phoneSay({ t: "live", ...this.liveMsg(now) });   // a phone already streaming keeps going (isLive counts this socket)
       this.kickPhone(now);                        // else its sync reply says live -> it starts
       const f = this.frame;
       if (f && f.raw && now - f.at < 5000) try { server.send(f.raw); } catch {}
@@ -688,7 +694,7 @@ export class Kid {
         for (const w of pars) try { w.send(raw); } catch {}
       }
       const inputs = this.inputs.filter(i => now - i.at <= 5000).map(({ at, ...i }) => i); this.inputs = [];
-      return json({ inputs, live: this.isLive(now) });
+      return json({ inputs, ...this.liveMsg(now) });
     }
     if (req.method === "GET") {
       const after = +new URL(req.url).searchParams.get("after") || 0;
@@ -753,7 +759,8 @@ export class Kid {
   async rLive({ req, url, body, now, role, who, token, id }) {
     if (req.method !== "POST") return json({ error: "method not allowed" }, 405);
     this.liveUntil = body && body.stop === true ? 0 : now + 20e3;   // stop: the phone's next frame upload gets live:false and it ends at once
-    this.phoneSay({ t: "live", live: this.isLive(now) });   // a phone sending frames on its socket keeps going / stops now
+    this.pollFast = !!(body && body.fast === true);
+    this.phoneSay({ t: "live", ...this.liveMsg(now) });   // a phone sending frames on its socket keeps going / stops now
     return json({ ok: true, phone: this.frame ? now - this.frame.at : -1 });
   }
 
@@ -902,7 +909,7 @@ export class Kid {
       cut = (await this.s.get("aiHash")) || ((await this.s.get("aiCut")) || {}).h || "";   // a cut still waiting keeps its hash
       await this.s.delete("aiHash"); this.aiSeen = undefined;
     }
-    if ((type === "ar" || type === "ag" || type === "oa") && !/^[A-Za-z0-9._]{1,200}$/.test(String(body.pkg || ""))) return json({ error: "bad pkg" }, 400);
+    if ((type === "ar" || type === "ag" || type === "oa" || type === "os") && !/^[A-Za-z0-9._]{1,200}$/.test(String(body.pkg || ""))) return json({ error: "bad pkg" }, 400);
     if (type === "ax" && !/^[0-9a-f]{16}$/.test(String(body.file || ""))) return json({ error: "bad command" }, 400);
     if (type === "cl" && !/^[A-Za-z0-9._]{1,200}$/.test(String(body.pkg || ""))) return json({ error: "bad pkg" }, 400);
     if (type === "sn" && !(/^[0-9a-f]{16}$/.test(String(body.fid || "")) && ["front", "back"].includes(body.cam) && ["off", "on", "auto"].includes(body.flash) && ["small", "medium"].includes(body.size) && Number.isInteger(body.delay) && body.delay >= 0 && body.delay <= 5)) return json({ error: "bad command" }, 400);
@@ -1311,7 +1318,7 @@ export class Kid {
     const out = { cmds, merge: 1 };   // merge: this worker takes partial states (the phone sends whole ones until it sees it)
     if (pvRes) out.pv = pvRes;
     if (needWhole) out.full = true;
-    if (this.isLive(now)) { out.live = true; out.lws = 1; }   // lws: frames may come as binary socket messages (0.9.61)
+    if (this.isLive(now)) { Object.assign(out, this.liveMsg(now)); out.lws = 1; }   // lws: frames may come as binary socket messages (0.9.61)
     const files = (await this.fileGc(now)).filter(f => f.to === "kid" && f.got.length === f.n).length;
     if (files) out.files = files;   // the phone then fetches them from /file
     if (this.deviceWant && now - this.deviceWant < 120e3) out.device = true;
@@ -1469,10 +1476,12 @@ export class Kid {
     if (typeof msg !== "string" || msg.length > 2048) return;
     let b; try { b = JSON.parse(msg); } catch { return; }
     const now = Date.now();
-    ws.serializeAttachment({ par: 1, at: now });
+    const a = { ...(ws.deserializeAttachment() || {}), par: 1, at: now };   // keeps h (dropParent closes by it)
+    if (b.t === "live") a.fast = b.fast === true;
+    ws.serializeAttachment(a);
     if (b.t === "stop") { try { ws.close(1000, "stop"); } catch {} return this.parGone(ws); }
     if (b.t === "in") { const o = inputOf(b.i, now); if (o && this.inputs.length < 50) this.queueInput(o); return; }
-    if (b.t === "live") this.phoneSay({ t: "live", live: true });   // every 15 s: the phone stops on its own after 45 s without one
+    if (b.t === "live") this.phoneSay({ t: "live", ...this.liveMsg(now) });   // every 15 s: the phone stops on its own after 45 s without one
   }
   parGone(ws) {
     if (this.parWs(ws).length || this.liveUntil > Date.now()) return;

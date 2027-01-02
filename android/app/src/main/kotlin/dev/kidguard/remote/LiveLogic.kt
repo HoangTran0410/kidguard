@@ -103,6 +103,13 @@ object LiveLogic {
     /** No live:true from the worker for this long = nobody is watching (the page says it every 15 s). */
     const val LIVE_OK_MS = 45_000L
 
+    /** AccessibilityService.takeScreenshot: at most one per 333 ms (the system's own limit), a little more to be safe. */
+    const val SHOT_GAP_MS = 340L
+    fun shotWait(lastShotAt: Long, now: Long): Long = if (lastShotAt <= 0 || now < lastShotAt) 0 else (SHOT_GAP_MS - (now - lastShotAt)).coerceAtLeast(0)
+
+    /** Longest side + JPEG quality of a relay frame. [fast] = the parent's "speed first": a blurry but small picture. */
+    fun size(fast: Boolean): Pair<Int, Int> = if (fast) 400 to 25 else 720 to 50
+
     fun send(changed: Boolean, sinceLast: Long): Boolean = changed || sinceLast >= RESEND_MS
 
     /** [2 bytes header length][header JSON {w,h[,err]}][JPEG or nothing]. */

@@ -17,7 +17,7 @@ function screenStat() {
   const el = $("#s-stat"); if (!el) return;
   const now = performance.now(); scr.frames = scr.frames.filter(t => now - t < 5000);
   const fps = scr.frames.length > 1 ? (scr.frames.length - 1) / ((scr.frames[scr.frames.length - 1] - scr.frames[0]) / 1000) : 0;
-  el.textContent = scr.frames.length ? t("scr.watching") + " · " + (st => scr.lat < 0 ? st.split(" · ")[0] : st)(t("scr.stat", fps.toLocaleString(lang, { maximumFractionDigits: 1, minimumFractionDigits: 1 }), Math.round(scr.lat))) : "";
+  el.textContent = scr.frames.length ? t("scr.watching") + " · " + (st => scr.lat < 0 ? st.split(" · ")[0] : st)(t("scr.stat", fps.toLocaleString(lang, { maximumFractionDigits: 1, minimumFractionDigits: 1 }), Math.round(scr.lat))) + (scr.blob ? " · " + Math.max(1, Math.round(scr.blob.size / 1024)) + " KB" : "") : "";
 }
 function showFrame(blob, lat) {
   const old = scr.url; scr.url = URL.createObjectURL(blob);
@@ -57,7 +57,7 @@ function screenStop() {
   if (scr.rec) scr.rec.stop();   // saves what was recorded
   scr.gen++; clearInterval(scr.liveT); scr.liveT = null;
   // the phone stops capturing and drops its "parent is watching" notice now (0.9.60), not 20-45 s later
-  const k = scr.k, ws = scr.ws; scr.k = null; scr.ws = null;
+  const k = scr.k, ws = scr.ws; scr.k = null; scr.ws = null; scr.say = null;
   if (ws) { try { ws.send('{"t":"stop"}'); } catch {} try { ws.close(1000); } catch {} }   // the worker tells the phone to stop
   else if (k && !(k === cur && kidOld("0.9.60"))) (k.via === "lan" ? fetch(base(k) + "/screen?stop=1", { headers: { "X-KG-Token": k.token }, cache: "no-store" }) : call(k, "/live", "POST", { stop: true })).catch(() => {});
   if (scr.url) { URL.revokeObjectURL(scr.url); scr.url = null; }
@@ -73,7 +73,7 @@ scr.sock = (k, gen, alive, idle) => {
   catch { scr.noWs = true; return false; }
   ws.binaryType = "arraybuffer"; scr.ws = ws;
   screenMsg(t("scr.wait"));
-  const say = () => { try { ws.send('{"t":"live"}'); } catch {} };
+  const say = scr.say = () => { try { ws.send(JSON.stringify(scr.fast ? { t: "live", fast: true } : { t: "live" })); } catch {} };
   ws.onopen = () => { say(); scr.liveT = setInterval(() => { if (!alive() || idle()) return; say(); }, 15000); };
   ws.onmessage = e => {
     if (!alive() || !(e.data instanceof ArrayBuffer) || e.data.byteLength < 2) return;
@@ -109,7 +109,7 @@ function screenStart() {
       const t0 = performance.now();
       try {
         // a dead Wi-Fi link can hold the request open for minutes: give up after 12 s and ask again
-        const r = await fetch(base(k) + "/screen?max=720&q=50", { headers: { "X-KG-Token": k.token }, cache: "no-store", signal: quick(12000) });
+        const r = await fetch(base(k) + (scr.fast ? "/screen?max=400&q=25" : "/screen?max=720&q=50"), { headers: { "X-KG-Token": k.token }, cache: "no-store", signal: quick(12000) });
         if (!r.ok) { const j = await r.json().catch(() => ({}));
           if (j.error === "timeout" && fails < 3) { fails++; if (alive()) screenMsg(t("connecting")); await sleep(600 * 2 ** fails); continue; }   // 1.2 / 2.4 / 4.8 s
           if (alive()) { screenMsg(errText(j.error) || t("scr.cant")); screenOffErr(j.error); } await sleep(1500); continue; }
@@ -121,7 +121,7 @@ function screenStart() {
   })();
   else if (scr.sock(k, gen, alive, idle)) {}
   else {
-    const ping = () => call(k, "/live", "POST", {}).catch(e => { if (alive()) screenMsg(t("errX", e.message)); });
+    const ping = scr.say = () => call(k, "/live", "POST", scr.fast ? { fast: true } : {}).catch(e => { if (alive()) screenMsg(t("errX", e.message)); });
     ping(); scr.liveT = setInterval(ping, 10000);
     (async () => {
       screenMsg(t("scr.wait"));
@@ -170,6 +170,8 @@ scr.bend = (pts, asp) => {
 };
 // "Show my touches on the kid's screen": this parent's own choice, sent with each tap / swipe
 scr.show = (() => { try { return localStorage.getItem("kg.scrTouch") === "1"; } catch { return false; } })();
+// "Speed first": small blurry pictures (400 px, JPEG 25) instead of 720 px / 50 = LiveLogic.size on the phone; this parent's own choice
+scr.fast = (() => { try { return localStorage.getItem("kg.scrFast") === "1"; } catch { return false; } })();
 
 async function sendInput(o, show = m => toast("warn|" + m)) {
   if (scr.view || !cur || screenOff()) return false;
@@ -178,7 +180,7 @@ async function sendInput(o, show = m => toast("warn|" + m)) {
   try {
     let r;
     try { r = await call(cur, "/input", "POST", o); }
-    catch (e) { if (cur.via !== "relay" || e.raw !== "not live") throw e; await call(cur, "/live", "POST", {}); r = await call(cur, "/input", "POST", o); }
+    catch (e) { if (cur.via !== "relay" || e.raw !== "not live") throw e; await call(cur, "/live", "POST", scr.fast ? { fast: true } : {}); r = await call(cur, "/input", "POST", o); }
     if (r.result && r.result !== "ok" && r.result !== "queued") { if (r.result === "screen off") screenOffErr("screen off"); show(errText(r.result)); return false; }
     return true;
   }
@@ -217,6 +219,7 @@ function screenTab(b) {
     <div id="s-live" hidden>
     <div class="row" style="margin-top:10px;gap:8px"><label class="row sp"><input type="checkbox" id="s-view" ${scr.view ? "checked" : ""}> ${ic("eye")} ${t("scr.view")}</label><button type="button" id="s-stop" class="sm">${ic("square")} ${t("scr.stop")}</button></div>
     <label class="row" style="margin-top:8px"><input type="checkbox" id="s-show" ${scr.show ? "checked" : ""}><span>${ic("pointer")} ${t("scr.show")}</span></label>
+    <label class="row" style="margin-top:8px"><input type="checkbox" id="s-fast" ${scr.fast ? "checked" : ""}><span>${ic("zap")} ${t("scr.fast")}</span></label>
     <div class="alert warn" id="s-off" hidden style="margin-top:10px">${ic("moon")}<span class="sp"><b>${t("so.h")}</b><br><span class="mute">${t("so.p")}</span></span><button type="button" id="wake" class="act pri"></button></div>
     <div class="alert info" id="s-idle" hidden style="margin-top:10px">${ic("pause")}<span class="sp">${t("scr.idle")}</span><button type="button" id="s-resume" class="pri">${ic("play")} ${t("scr.resume")}</button></div>
     <div class="scr ${scr.view ? "view" : ""}" id="s-box" style="margin-top:10px"><img id="s-img" alt="${esc(t("scr.h"))}" draggable="false"><div class="scr-msg" id="s-msg"></div><svg class="gst" id="s-gst" aria-hidden="true"></svg></div>
@@ -236,6 +239,7 @@ function screenTab(b) {
   $("#f-sw").onchange = e => { if (!edit) return; edit.showWatching = e.target.checked; changed(); };
   const box = $("#s-box"), img = $("#s-img");
   $("#s-view").onchange = e => { scr.view = e.target.checked; box.classList.toggle("view", scr.view); screenCtl(); };
+  $("#s-fast").onchange = e => { scr.fast = e.target.checked; try { localStorage.setItem("kg.scrFast", scr.fast ? "1" : "0"); } catch {} if (scr.say && scr.on === cur && !scr.idle) scr.say(); };
   $("#s-show").onchange = e => { scr.show = e.target.checked; try { localStorage.setItem("kg.scrTouch", scr.show ? "1" : "0"); } catch {} };
   // quick buttons: work even when the picture lags (a tap on a 2-fps picture lands in the wrong place). Swipes stay away
   // from the screen edges, where Android opens the shade / back gesture instead.

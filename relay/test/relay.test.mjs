@@ -444,6 +444,15 @@ const fr3=await (await fetch(`${B}/c/${id8}/frame`,{method:"POST",headers:{"x-kg
 ck("input path (unlock pattern): good one passes, clamped; bad points dropped",fr3.inputs.length===1&&fr3.inputs[0].pts.length===6&&fr3.inputs[0].ms===5000&&fr3.inputs[0].junk===undefined);
 sw.send(JSON.stringify({t:"in",i:{type:"tap",x:5,y:.25}}));await new Promise(r=>setTimeout(r,300));
 ck("bad socket input dropped",(await (await fetch(`${B}/c/${id8}/frame`,{method:"POST",headers:{"x-kg-token":T8,"content-type":"image/jpeg"},body:new Uint8Array([255,216,9])})).json()).inputs.length==0);
+// speed first: on only while every viewer asked for it
+const isFast=async()=>(await sync8()).fast===1;
+ck("fast off by default",!(await isFast()));
+sw.send('{"t":"live","fast":true}');await new Promise(r=>setTimeout(r,300));ck("socket live fast -> sync fast:1",await isFast());
+sw.send(JSON.stringify({t:"in",i:{type:"tap",x:.5,y:.5}}));await new Promise(r=>setTimeout(r,300));
+{const f=await (await fetch(`${B}/c/${id8}/frame`,{method:"POST",headers:{"x-kg-token":T8,"content-type":"image/jpeg"},body:new Uint8Array([255,216,9])})).json();ck("fast kept after a tap, in the frame reply",f.fast===1&&f.inputs.length===1);}
+const sw2=await scrOpen();await new Promise(r=>setTimeout(r,300));ck("a second viewer without fast -> sharp",!(await isFast()));
+sw2.send('{"t":"stop"}');await new Promise(r=>setTimeout(r,500));ck("that viewer gone -> fast again",await isFast());
+sw.send('{"t":"live"}');await new Promise(r=>setTimeout(r,300));ck("live without fast -> sharp",!(await isFast()));
 sw.send('{"t":"stop"}');await new Promise(r=>setTimeout(r,500));
 ck("socket stop -> not live",!(await sync8()).live);
 // the phone on its own socket: binary frames out, taps + live:false pushed in
@@ -455,6 +464,7 @@ const hb=Buffer.from(JSON.stringify({w:360,h:800})),pf=Buffer.concat([Buffer.fro
 ph.send(pf,2);ck("phone binary frame -> viewer",!!(await until(sv,x=>x.op==2&&x.p.equals(pf))));   // (the last HTTP frame comes first on open)
 sv.send(JSON.stringify({t:"in",i:{type:"key",key:"back"}}));
 ck("viewer tap pushed to the phone socket",!!(await until(ph,x=>x.op==1&&x.p.toString().includes('"t":"in"')&&x.p.toString().includes("back"))));
+sv.send('{"t":"live","fast":true}');ck("fast pushed to the phone socket",!!(await until(ph,x=>x.op==1&&x.p.toString().includes('"fast":1'))));
 sv.close();ck("last viewer gone -> phone told live:false",!!(await until(ph,x=>x.op==1&&x.p.toString().includes('"live":false'))));
 ph.close();}
 // ---- audit M3: secrets leave the queue after the first hand-out; the worker drops its unsalted PIN hash once the phone has it ----
@@ -487,9 +497,11 @@ await Q("sync",{state:{rules:{rev:1}}});
 ck("selfOpen whitelisted",(await (await Q("cmd",{type:"so",on:true,pin:"1234",id:"so1"})).json()).result=="queued");
 ck("unlockEnd whitelisted",(await (await Q("cmd",{type:"ue",id:"ue1"})).json()).result=="queued");
 ck("appOpen whitelisted",(await (await Q("cmd",{type:"oa",pkg:"com.example.game",id:"oa1"})).json()).result=="queued");
+ck("appStop whitelisted",(await (await Q("cmd",{type:"os",pkg:"com.example.game",id:"os1"})).json()).result=="queued");
+ck("appStop: bad pkg 400",(await Q("cmd",{type:"os",pkg:"x; reboot",id:"os2"})).status==400);
 ck("appOpen: bad pkg 400",(await Q("cmd",{type:"oa",pkg:"x; reboot",id:"oa2"})).status==400);
 await Q("cmd",{type:"rg",id:"rg1"});
-let a=await (await Q("sync",{acks:["ue1","oa1"]})).json();   // ring handed out but not acked
+let a=await (await Q("sync",{acks:["ue1","oa1","os1"]})).json();   // ring handed out but not acked
 {let sr;for(let i=0;;i++){sr=await fetch(`${B}/c/${ide}/state`,{headers:{"x-kg-token":Te}});if((sr.status!=429&&sr.status!=503)||i>=20)break;await new Promise(z=>setTimeout(z,600));}   // rate limit / DO start: retry like Q
 const ex=(await sr.json()).expired;
 ck("fresh state has no expired"+(Array.isArray(ex)&&!ex.length?"":" got "+JSON.stringify(ex)+" sync "+JSON.stringify(a).slice(0,300)),Array.isArray(ex)&&!ex.length);}

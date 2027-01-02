@@ -196,6 +196,7 @@ v0.4:
 - `appRemove {pkg}` (0.9.87, code `ar`, deliver-once, SHORT, not PIN-gated, `AppInst.remove`): uninstall an app AND its data. Device Owner: `PackageInstaller.uninstall` (silent); basic + working self-shell: `pm uninstall --user 0 <pkg>` (silent, no `-k`); otherwise the system uninstall screen is opened (`ACTION_DELETE`, needs the background-start right) and the answer `ok` means "screen shown, the child taps OK". Answers `ok` | `bad pkg` | `protected` (KidGuard, parent app, Tailscale set up through us, bank / protected / never-hide set) | `system app` | `not installed` | `no bg start` | `unsupported` (Home flavor) | `failed`. Phone writes a log line and a notification "Bố mẹ đã gỡ X".
 - `appGet {pkg}` (0.9.87, code `ag`, SHORT, `AppInst.get`): open the Play Store page `market://details?id=<pkg>` (fallback https) on the child's screen; the child taps Install. The phone also accepts a pasted Play link in `pkg`. Answers `ok` | `bad pkg` | `no bg start` | `unsupported`.
 - `appOpen {pkg}` (0.9.109, code `oa`, repeatable, not PIN-gated, `AppInst.open`): open the app on the child's screen (screen turned on first, a lock without PIN dropped). Never goes around the rules. Dropped by the worker after **1 min** (`NOW` list, not the 10 min of SHORT). Answers `ok` | `locked` (started, shows once the child unlocks) | `blocked` (blocked / limit / bedtime / pause now) | `hidden` | `off` | `not installed` | `no screen` | `no bg start` | `screen off` | `bad pkg` | `failed` | `unsupported`. State `apps[].noOpen: true` = no launcher screen: the page hides the row.
+- `appStop {pkg}` (0.9.119, code `os`, repeatable, not PIN-gated, `AppStop.stop`): stop an app for real, also in the background or in its small window (PiP). Not a block: the child can open it again. Same 1 min `NOW` limit. Answers `ok` (force-stopped over our own adb) | `closed` (no adb: left the screen, small window and sound stopped, Android may keep a part of it running) | `protected` (system, keyboard, KidGuard) | `not installed` | `bad pkg` | `unsupported` (Home).
 - `apkInstall {file}` (0.9.87, code `ax`, deliver-once, SHORT, `AppInst.install`): install the APK the parent already sent through the file transfer (`file` = the id of the received file, 16 hex). The phone copies it to its external files dir `apkin/`, checks zip header + package (never KidGuard / protected apps), installs: Device Owner = silent PackageInstaller session; basic + self-shell = `pm install -r` (silent); else the system install screen (needs "install unknown apps" for us = `REQUEST_INSTALL_PACKAGES`, answer `no install right` otherwise). The copy is deleted after. Answers `ok` | `bad id` | `no such file` | `bad size` (> 400 MB) | `not an apk` | `protected` | `no bg start` | `no install right` | `failed[: reason]`. The page tells "silent or child taps OK" from state `owner` / `sh.can`.
 - `tsInstall` (2026-11-16, repeatable, SHORT, not PIN-gated, `Ts.openInstall`): open Tailscale on the child's screen: the app if installed, else its Play Store page (`market://details?id=com.tailscale.ipn`, https if no Store). Needs the background-start right (Device Owner, or "display over other apps" in basic mode); result `ok | no bg start | failed | unsupported`. A person at the child phone still taps Install and signs in (basic mode cannot do that for them). State `ts.installed` / `ts.up` / `ts.ip` are read live from the phone (package + a 100.64/10 address on a `tun*` interface), also when KidGuard never set Tailscale up; `ts.up` false with `installed` = signed out or switched off (not told apart).
 - `tailscaleOff`: undo all of it and uninstall Tailscale (also done by `release`). In the worker whitelist.
@@ -292,6 +293,7 @@ Nothing typed there is logged or stored.
 
 ### LAN (phone HTTP server, token header `X-KG-Token`)
 - `GET /api/screen?max=720&q=50` -> `200 image/jpeg` with headers `X-KG-W`, `X-KG-H`; or `503 {"error": "<lastError>"}`.
+  "Speed first" on the page (0.9.119) asks for `max=400&q=25` (any kid version takes it).
 - `GET /api/screen?stop=1` (0.9.60) -> `{"ok":true}`: the parent stopped viewing; notice + projection off now.
 - `POST /api/input` body = input object -> `{"result": "ok"}` or `{"result": "<error>"}`.
 - Capacity: 16 worker threads + 32 queued connections; long-running routes (`/api/listen`, `/api/screen`, file bodies) share
@@ -388,6 +390,7 @@ relay (`relay`, `tailscale`) have no code. A new relay command = a new row here,
 | `appRemove` | `ar` |
 | `appGet` | `ag` |
 | `appOpen` | `oa` |
+| `appStop` | `os` |
 | `apkInstall` | `ax` |
 | `lock` | `lk` |
 | `locate` | `lc` |
@@ -484,6 +487,9 @@ cookies), `OPTIONS` = `204`. Command `type`s are codes ("Command codes" above).
     the JPEG changed (CRC32) or every 5 s; the worker pushes `{"t":"live","live":bool}` (on a viewer's open / `live`,
     `/live`, the last viewer gone) and `{"t":"in","inputs":[…]}` (taps at once). The phone ends at `live:false` or 45 s
     without `live:true` (`Acc.stopViewing`). Socket down: the HTTP loop above.
+  - Speed first (0.9.119): page -> `{"t":"live","fast":true}` (or `/live` body `{"fast":true}`); the worker adds `fast: 1` beside every
+    `live: true` it sends the phone (sync reply, `/frame` reply, socket) only while **every** viewer asked for it; the phone then
+    sends 400 px / JPEG 25 instead of 720 / 50 (`LiveLogic.size`). Older phones ignore it.
   - No socket / it closed before a frame (old self-hosted relay, parent app < 0.9.61: CSP `connect-src` lacked `wss:`): the page polls `/frame`.
 - Phone `POST /c/<id>/sync` body `{state?, acks: [cmd ids], ai, fcm?}` (`fcm`: kid push wake, see FCM section) (`state` omitted when unchanged, see v0.2.1) -> reply
   `{cmds: [...], merge: 1, full?, rules?, live?, files?, device?}`: `rules` only when the worker's `rules.rev` is higher than the `state.rules.rev`

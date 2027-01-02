@@ -391,6 +391,9 @@ class Guard : Service() {
         else use.current?.takeIf { it in want && it !in nowSusp }?.let { cur -> BasicLogic.bounceReason(cur, packageName, want, prot)?.let { Acc.bounceApp(this, cur, it) } }
         // the app in front just got suspended: send the child home (the system's own "paused" dialog shows when they tap it again)
         if (use.current != null && use.current in nowSusp && use.current !in had) goHome()
+        // both modes: its small window (picture-in-picture) or its sound can go on behind the home screen (INCIDENT 2027-01-02)
+        Acc.stopped = want.keys
+        opt("appStop") { AppStop.sweep(this, want.keys, prot) }
         opt("locate") { if (now - lastLocateAt > LocPace.LOCATE_MS) {
             val fix = store.location
             // history fixes that are fresh and fine already are the "last location": no second (60 s) fix on top
@@ -1003,6 +1006,7 @@ class Guard : Service() {
         "appRemove" -> AppInst.remove(this, c.optString("pkg"))
         "appGet" -> AppInst.get(this, AppInstLogic.pkgOf(c.optString("pkg")) ?: "")
         "appOpen" -> AppInst.open(this, c.optString("pkg"))
+        "appStop" -> AppStop.stop(this, store, c.optString("pkg")).also { kick() }
         "apkInstall" -> AppInst.install(this, c.optString("file"))
         "bankEnd" -> bankEnd()
         "adbShell" -> { SelfAdb.invalidate(); AutoGrant.soon(); Shell.run(this, c.optString("cmd")) }
@@ -1050,7 +1054,7 @@ class Guard : Service() {
         val done = java.util.concurrent.CountDownLatch(1)
         val state = java.util.concurrent.atomic.AtomicInteger(0)   // 0 running, 1 finished in time, 2 abandoned by the 20 s timeout
         work.postAtFrontOfQueue {
-            stopped = true
+            stopped = true; Acc.stopped = emptySet()
             work.removeCallbacks(loopRun); work.removeCallbacks(pokeRun)
             Listen.stopAll(); CamCall.stop("hangup"); Monitoring.release(this); NotifSync.clear(); LocNag.clear(this); RemoteSnap.clear(this); CamClip.clear(this); runCatching { store.clearListenHist() }; Sms.clear(this); Proj.stop(this); Ring.stop(this); wifiLock(false); motionOff(); FixPerms.release(this); runCatching { Sticky.release(this) }
             // C8: the parents hear of it (event -> relay + Telegram) BEFORE the tokens go; the relay creds are kept for the forget call

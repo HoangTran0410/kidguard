@@ -256,6 +256,7 @@ document.addEventListener("change", confirmGate, true);
 // ui = element ids (a card id disables the whole card) shown disabled with the note + "Update the kid's phone".
 // New relay command or rule key ⇒ add it here: scripts/check-need.mjs fails otherwise (CI + build.sh).
 const NEED = [
+  { v: "0.9.119", cmd: ["appStop"], ui: ["s-fast"] },   // stop an app for real (app sheet); screen view "speed first"
   { v: "0.9.115", rule: ["words"], ui: ["wo-b"] },   // forms of address (Settings > This phone)
   { v: "0.9.112", ui: ["s-show"] },   // input `show`: taps / swipes drawn on the kid's screen
   { v: "0.9.109", cmd: ["appOpen"] },   // open an app on the kid's screen (app sheet)
@@ -349,9 +350,9 @@ function pinRefused(r) {
 }
 // Commands the worker drops after 10 min when the phone is offline (relay/src/index.js SHORT): a "now" action must not run later by surprise
 // = relay `SHORT` (relay/src/index.js): dropped after 10 min if the phone never took them; everything else waits 24 h
-const SHORT_CMDS = new Set(["adbAsk", "uiUpdate", "lock", "locate", "message", "chatClear", "chatFileDel", "chatDel", "snapDel", "snapUp", "snapList", "ring", "wake", "ringStop", "listenStop", "reboot", "clearData", "appRemove", "appGet", "apkInstall", "pinSet", "pinReset", "pinResetCancel", "openPairing", "adbShell", "unlockEnd", "fixPerms", "selfOpen", "tsInstall", "histClear", "histExport", "appOpen"]);
-// = relay `NOW`: dropped after 1 min (an app must not pop up on the child's screen later)
-SHORT_CMDS.now = new Set(["appOpen"]);
+const SHORT_CMDS = new Set(["adbAsk", "uiUpdate", "lock", "locate", "message", "chatClear", "chatFileDel", "chatDel", "snapDel", "snapUp", "snapList", "ring", "wake", "ringStop", "listenStop", "reboot", "clearData", "appRemove", "appGet", "apkInstall", "pinSet", "pinReset", "pinResetCancel", "openPairing", "adbShell", "unlockEnd", "fixPerms", "selfOpen", "tsInstall", "histClear", "histExport", "appOpen", "appStop"]);
+// = relay `NOW`: dropped after 1 min (an app must not pop up or die on the child's screen later)
+SHORT_CMDS.now = new Set(["appOpen", "appStop"]);
 async function cmd(c, okMsg, q) {
   const k = cur, a0 = q || (q === false ? null : askOf(c.type)) || (c.type === "message" ? [t("askMsg", c.text), t("send")] : null);
   // dangerous: name the kid in the text, so a dialog for A can never be mistaken for B
@@ -368,6 +369,7 @@ async function cmd(c, okMsg, q) {
   try {
     const r = await call(k, "/cmd", "POST", c);
     if (c.pin) { if (pinRefused(r)) return; if (!r || r.result !== "queued") pinMem = { token: k.token, pin: c.pin, at: Date.now() }; }   // queued: the phone has not checked the PIN yet
+    if (r && c.type === "appStop" && r.result === "closed") { toast("warn|" + t("ap.stopPart")); return r; }   // no adb: closed, maybe not fully stopped
     if (r && c.type === "appOpen" && r.result === "locked") { toast("warn|" + t("ap.openLocked")); return r; }   // started, waiting behind the screen lock
     if (r && r.result && !["ok", "queued", "no such sos"].includes(r.result) && !(c.type === "tailscale" || c.type === "openPairing" || (c.type === "fixPerms" && (r.result === "working" || r.result === "none")))) { toast("err|" + tc("cr." + c.type + ".", r.result, t("cmd.answer", r.result))); return; }
     if (r && r.result === "queued") {   // relay: only stored, the phone runs it on its next poll
@@ -381,7 +383,7 @@ async function cmd(c, okMsg, q) {
 
 // ---- command receipts (0.9.16, contract C4): a queued relay command is remembered by id until the phone says it ran
 // (state.done) or the worker says it dropped it (expired). s: sent | ok | fail | expired.
-const RC_TYPES = new Set(["adbAsk", "lock", "wake", "ring", "locate", "message", "reboot", "release", "unpairAll", "unpair", "clearData", "appRemove", "appGet", "apkInstall", "appOpen", "clearCache", "pinSet", "pinReset", "adbShell", "devOn", "devOff", "unlockEnd", "openPairing", "totpSet", "tgSet", "tgOff", "relay", "tailscaleOff", "answer", "selfOpen"]);
+const RC_TYPES = new Set(["adbAsk", "lock", "wake", "ring", "locate", "message", "reboot", "release", "unpairAll", "unpair", "clearData", "appRemove", "appGet", "apkInstall", "appOpen", "appStop", "clearCache", "pinSet", "pinReset", "adbShell", "devOn", "devOff", "unlockEnd", "openPairing", "totpSet", "tgSet", "tgOff", "relay", "tailscaleOff", "answer", "selfOpen"]);
 let rc = [];   // [{k, id, type, c (the command without its PIN), pin (memory only, until a receipt), at, s, res, doneAt}]
 function rcAdd(k, c, plain) {
   if (!RC_TYPES.has(c.type) || !c.id) return;
@@ -420,6 +422,7 @@ function rcBans() {
       : x.s === "ok" ? t("rc.ok", esc(name), hhmm(x.doneAt || x.at))
       : x.s === "expired" ? t("rc.expired", esc(name))
       : x.type === "appOpen" && x.res === "locked" ? t("ap.openLocked")
+      : x.type === "appStop" && x.res === "closed" ? t("ap.stopPart")
       : t("rc.fail", esc(name), esc(x.res.startsWith("failed: pin") ? t(x.res === "failed: pin locked" ? "pin.cmdLocked" : x.res === "failed: pin needed" ? "pin.cmdNeeded" : "pin.cmdWrong") : tc("cr." + x.type + ".", x.res, tc("cr.", x.res, x.res))));
     out.push([x.s === "ok" ? "ok" : x.s === "sent" ? "info" : "warn", x.s === "ok" ? "check" : x.s === "sent" ? "hourglass" : "triangle-alert", body + btn, null, null, close]);
   }

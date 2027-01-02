@@ -61,6 +61,7 @@ Order of writes (first writer wins, `p !in out`):
   - Owner but OS refused suspend (OEM apps): `Acc.bounceApp` HOME + notification (Guard.kt).
   - Basic: no suspend. `Acc.blocked = want`; `Acc.basicGuard` bounces on every window change (Acc.kt, 1 s throttle `lastPoke`), tick bounces the current app. `bounceApp` once per 10 s per pkg for the notification (Acc.kt).
   - `BasicLogic.NEVER` + `prot` are never bounced.
+  - A blocked app that lives on after HOME (small PiP window, background sound): `AppStop.sweep` on window changes (`Acc.pipCheck`, 400 ms later) and every tick: pause its media, `ACTION_DISMISS` on its PiP window, still there after 1.5 s => `am force-stop` over SelfAdb (at most once a minute per app). Same file: command `appStop`.
 
 ### 1.4 Daily limit / bonus / schedules / bedtime / pause
 

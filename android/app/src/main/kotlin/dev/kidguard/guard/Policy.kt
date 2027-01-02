@@ -782,7 +782,7 @@ object Policy {
         if (!runCatching { d.isAdminActive(a) }.getOrDefault(false)) return "not owner"
         s.released = true          // Acc and Guard go quiet first (Basic.enforcing checks it)
         runCatching { Shot.clear(ctx) }; runCatching { Tg.clear(s, ctx) }
-        Acc.blocked = emptyMap()
+        Acc.blocked = emptyMap(); Acc.stopped = emptySet()
         Watchdog.cancel(ctx)
         runCatching { d.removeActiveAdmin(a) }.onFailure { Log.w(TAG, "removeActiveAdmin", it) }
         // removeActiveAdmin returns before the system has finished: wait up to 3 s for it

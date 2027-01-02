@@ -63,6 +63,8 @@ class Acc : AccessibilityService() {
             main.removeCallbacks(shadeCheck); main.post(shadeCheck)
         }
         if (e.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED && strips?.shown == true) { main.removeCallbacks(barCheck); main.postDelayed(barCheck, 150) }
+        // a blocked app that was sent home may have gone on in a small window: it is there ~0.5 s later
+        if (e.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED && stopped.isNotEmpty()) { main.removeCallbacks(pipCheck); main.postDelayed(pipCheck, 400) }
         if (e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = e.packageName?.toString() ?: return
         strips?.front(pkg)   // own gestures: full-screen mode for games
@@ -120,6 +122,8 @@ class Acc : AccessibilityService() {
             }
         }
     }.getOrDefault(false)
+
+    private val pipCheck = Runnable { AppStop.sweep(this, stopped, prot) }
 
     private var homeActSet: Set<String>? = null
     /** "pkg/cls" of every real HOME activity (Settings' FallbackHome left out). */
@@ -334,6 +338,8 @@ class Acc : AccessibilityService() {
         /** Basic mode: what the rules block right now (package -> reason code), set by Guard each tick; empty in owner mode. */
         @Volatile var blocked: Map<String, String> = emptyMap()
         @Volatile var prot: Set<String> = emptySet()
+        /** Apps the rules stop now, both modes (Guard tick): [AppStop.sweep] closes what they leave running. */
+        @Volatile var stopped: Set<String> = emptySet()
         private var basicAt = 0L
         private var basicVal = false
         private val lastBounce = HashMap<String, Long>()
@@ -383,7 +389,7 @@ class Acc : AccessibilityService() {
         private val exec = Executors.newSingleThreadExecutor()
         private val lock = Any()
         private var lastFrame: Frame? = null
-        private var lastFrameAt = 0L
+        private var lastShotAt = 0L   // uptime when the last takeScreenshot was asked
         private var lastFrameKey = ""
         private var lastCapture = 0L
         private var viewing = false
@@ -459,7 +465,7 @@ class Acc : AccessibilityService() {
         }
 
         /** Pause between two relay frames: projection frames (API < 30) come at most once a second. */
-        fun frameGapMs(): Long = if (ProjLogic.useProjection(Build.VERSION.SDK_INT)) ProjLogic.GAP_MS else 333
+        fun frameGapMs(): Long = if (ProjLogic.useProjection(Build.VERSION.SDK_INT)) ProjLogic.GAP_MS else LiveLogic.SHOT_GAP_MS
 
         /** One JPEG of the screen, longest side <= [maxSide]. Blocks up to 3 s. Null + [lastError] when it cannot. */
         fun capture(maxSide: Int = 720, quality: Int = 50): Frame? {
@@ -473,14 +479,20 @@ class Acc : AccessibilityService() {
                 if (f == null) lastError = Proj.err else { lastError = ""; noteViewing(svc) }
                 return f
             }
+            val asked = android.os.SystemClock.uptimeMillis()
             synchronized(lock) {
                 val key = "$maxSide/$quality"
-                val now = System.currentTimeMillis()
-                lastFrame?.let { if (now - lastFrameAt < 350 && key == lastFrameKey) { noteViewing(svc); return it } }
+                // somebody else's shot taken while we waited for the lock is as new as ours would be
+                lastFrame?.let { if (lastShotAt >= asked && key == lastFrameKey) { noteViewing(svc); return it } }
+                // Android refuses two shots within 333 ms, counted from the START of the last one: wait the rest. (Until 0.9.118 the
+                // old picture was handed out again for 350 ms after the last one was FINISHED: every second frame was a repeat.)
+                val wait = LiveLogic.shotWait(lastShotAt, asked)
+                if (wait > 0) Thread.sleep(wait)
+                lastShotAt = android.os.SystemClock.uptimeMillis()
                 val f = shoot(svc, maxSide, quality).let { s ->
                     if (s == null && lastError == "busy") null else realSize(svc).let { (w, h) -> LockView.over(svc, s, w, h, maxSide, quality) }   // the PIN / pattern screen is black in a capture
                 }
-                if (f != null) { lastFrame = f; lastFrameAt = System.currentTimeMillis(); lastFrameKey = key; lastError = ""; noteViewing(svc) }
+                if (f != null) { lastFrame = f; lastFrameKey = key; lastError = ""; noteViewing(svc) }
                 return f
             }
         }

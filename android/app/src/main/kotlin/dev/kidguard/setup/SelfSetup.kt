@@ -326,15 +326,15 @@ object SelfSetup {
 
         fun sh(cmd: String): String {
             Log.i(AdbPortFinder.TAG, "sh: $cmd")
-            val s = m.openStream("shell:$cmd")
+            val s = m.openStream("shell:" + AdbEnd.wrap(cmd))
             Log.i(AdbPortFinder.TAG, "stream open")
             // the library throws "Stream closed" at the end of the output instead of returning -1
             val finished = java.util.concurrent.atomic.AtomicBoolean(false)
             Thread { Thread.sleep(25000); if (!finished.get()) runCatching { s.close() } }.apply { isDaemon = true }.start()   // never hang forever
             val input = s.openInputStream(); val bo = java.io.ByteArrayOutputStream(); val buf = ByteArray(8192)
-            try { while (true) { val n = input.read(buf); if (n < 0) break; bo.write(buf, 0, n) } } catch (_: java.io.IOException) { }
+            try { while (true) { val n = input.read(buf); if (n < 0) break; bo.write(buf, 0, n); if (AdbEnd.reached(bo.toByteArray())) break } } catch (_: java.io.IOException) { }
             finished.set(true); runCatching { s.close() }
-            return bo.toString("UTF-8").trim()
+            return AdbEnd.strip(bo.toString("UTF-8"))
         }
         // steps 3-6 (usage, secure settings, accessibility, battery) do not depend on each other: a failure is kept and the
         // rest still run (owner 2026-11-20: ColorOS stopped at usage access and left battery undone); one failure notice at the end

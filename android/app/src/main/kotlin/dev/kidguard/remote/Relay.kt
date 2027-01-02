@@ -294,7 +294,7 @@ class Relay(private val g: Guard) {
             if (res.optInt("files") > 0) Files.pull(g)   // parent -> kid files waiting on the relay (own thread)
             lastOk = System.currentTimeMillis(); lastError = ""; failN = 0; failSince = 0L
             if (lastOk - store.relayOkAt > 60_000) store.relayOkAt = lastOk
-            if (res.optBoolean("live")) { liveWs = res.optInt("lws") == 1; startLive(base, rid, token) }
+            if (res.optBoolean("live")) { liveWs = res.optInt("lws") == 1; liveFast = res.optInt("fast") == 1; startLive(base, rid, token) }
             if (res.optBoolean("device")) runCatching { DeviceInfo.upload(g, base, rid, token) }.onFailure { Log.w("KidGuard", "device", it) }
             res.optJSONObject("call")?.let { c -> runCatching { Call.fromRelay(g, c, base, rid, token) }.onFailure { Log.w("KidGuard", "call", it) } }
             res.optString("logday").takeIf { HistLogic.validDay(it) }?.let { d -> runCatching { HistDb.upload(g, base, rid, token, d) }.onFailure { Log.w("KidGuard", "logday", it) } }
@@ -347,6 +347,7 @@ class Relay(private val g: Guard) {
     @Volatile private var liveWs = false        // the worker takes frames on the socket (sync reply `lws`)
     @Volatile private var liveOk = 0L           // last {"t":"live","live":true} on the socket (the page says it every 15 s)
     @Volatile private var liveStop = false
+    @Volatile private var liveFast = false      // the viewers want speed over sharpness (`fast: 1` beside `live`)
     private val inputRun = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     private fun liveLoop(base: String, rid: String, token: String) {
@@ -358,7 +359,7 @@ class Relay(private val g: Guard) {
             var live = false
             var gap = 0L
             try {
-                val f = Acc.capture(720, 50)
+                val f = LiveLogic.size(liveFast).let { (m, q) -> Acc.capture(m, q) }
                 val c = open("$base/c/$rid/frame", token).apply {
                     if (f != null) {
                         setRequestProperty("Content-Type", "image/jpeg")
@@ -373,7 +374,7 @@ class Relay(private val g: Guard) {
                 try {
                     c.outputStream.use { if (f != null) it.write(f.jpeg) }
                     val res = JSONObject(readCapped(c))
-                    live = res.optBoolean("live")
+                    live = res.optBoolean("live"); liveFast = res.optInt("fast") == 1
                     val ins = res.optJSONArray("inputs") ?: JSONArray()
                     for (i in 0 until minOf(ins.length(), 50)) runCatching { Acc.input(ins.getJSONObject(i)) }
                 } finally { c.disconnect() }
@@ -396,7 +397,7 @@ class Relay(private val g: Guard) {
      */
     private fun wsLiveLoop(): Boolean {
         liveOk = System.currentTimeMillis(); liveStop = false
-        ws.onLive = { on -> if (on) liveOk = System.currentTimeMillis() else liveStop = true }
+        ws.onLive = { on, fast -> if (on) { liveOk = System.currentTimeMillis(); liveFast = fast } else liveStop = true }
         ws.onInputs = { a -> inputRun.execute { for (i in 0 until minOf(a.length(), 50)) runCatching { Acc.input(a.getJSONObject(i)) } } }
         val crc = java.util.zip.CRC32()
         var lastSig = -1L; var lastAt = 0L; var lastErr = ""
@@ -405,7 +406,7 @@ class Relay(private val g: Guard) {
                 val t0 = System.currentTimeMillis()
                 if (liveStop || t0 - liveOk > LiveLogic.LIVE_OK_MS) { Acc.stopViewing(g); return true }
                 if (!ws.open) return false
-                val f = Acc.capture(720, 50)
+                val f = LiveLogic.size(liveFast).let { (m, q) -> Acc.capture(m, q) }
                 var gap = 0L
                 if (f != null) {
                     crc.reset(); crc.update(f.jpeg); val sig = crc.value

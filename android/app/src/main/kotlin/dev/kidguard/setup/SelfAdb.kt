@@ -202,13 +202,13 @@ object SelfAdb {
                 val m = manager(ctx)
                 if (!m.isConnected && !runCatching { connect(ctx) }.getOrDefault(false)) { invalidate(); return null }
                 try {
-                    val s = m.openStream("shell:$cmd")
+                    val s = m.openStream("shell:" + AdbEnd.wrap(cmd))
                     val finished = java.util.concurrent.atomic.AtomicBoolean(false)
                     Thread { Thread.sleep(CMD_TIMEOUT_MS); if (!finished.get()) runCatching { s.close() } }.apply { isDaemon = true }.start()
                     val input = s.openInputStream(); val bo = java.io.ByteArrayOutputStream(); val buf = ByteArray(8192)
-                    try { while (true) { val n = input.read(buf); if (n < 0) break; bo.write(buf, 0, n) } } catch (_: java.io.IOException) { }   // "Stream closed" = end of output
+                    try { while (true) { val n = input.read(buf); if (n < 0) break; bo.write(buf, 0, n); if (AdbEnd.reached(bo.toByteArray())) break } } catch (_: java.io.IOException) { }   // "Stream closed" = end of output
                     finished.set(true); runCatching { s.close() }
-                    return bo.toString("UTF-8").trim()
+                    return AdbEnd.strip(bo.toString("UTF-8"))
                 } catch (e: Exception) {
                     Log.w(TAG, "self run (try ${attempt + 1}): $cmd", e)
                     runCatching { m.disconnect() }
@@ -246,4 +246,17 @@ object SelfAdb {
         SelfSetup.askCodeNotification(app)
         runCatching { app.startActivity(DevOpts.pageIntent(app).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
+}
+
+/**
+ * End mark for a shell command. libadb-android 3.1.1 (`AdbStream.read`) waits forever when adbd closed the stream before the
+ * last packet was read: a command done in 30 ms then held [SelfAdb]'s lock for CMD_TIMEOUT_MS (25 s). We stop at the mark.
+ * Pure, unit-tested. A subshell, so `exit` in the command still prints the mark; a syntax error = no mark = the old way.
+ */
+object AdbEnd {
+    const val MARK = "__kg_end__"
+    private val tail = "$MARK\n".toByteArray()
+    fun wrap(cmd: String) = "(\n$cmd\n)\necho $MARK"
+    fun reached(out: ByteArray): Boolean = out.size >= tail.size && tail.indices.all { out[out.size - tail.size + it] == tail[it] }
+    fun strip(out: String): String = out.trimEnd().removeSuffix(MARK).trim()
 }
